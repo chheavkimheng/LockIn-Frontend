@@ -1,19 +1,24 @@
 import { useRouter } from "expo-router";
+import LottieView from "lottie-react-native";
 import React, { useRef, useState } from "react";
 import {
-    Animated,
-    Dimensions,
-    Platform,
-    Pressable,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    View,
+  Animated,
+  Dimensions,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
 
 const { width } = Dimensions.get("window");
+
+// ── Module-level flag — survives navigation, resets only on full app restart ──
+let welcomeHasPlayed = false;
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 const FAVORITE_TEMPLATES = [
@@ -98,6 +103,96 @@ const RECENT_ACTIVITY = [
     color: "#4D9FFF",
   },
 ];
+
+// ─── Welcome Lottie Overlay ───────────────────────────────────────────────────
+function WelcomeAnimation({ visible, onFinish }) {
+  const textOpacity = useRef(new Animated.Value(0)).current;
+  const textY = useRef(new Animated.Value(20)).current;
+  const logoOpacity = useRef(new Animated.Value(0)).current;
+  const logoY = useRef(new Animated.Value(-20)).current;
+
+  React.useEffect(() => {
+    if (!visible) return;
+
+    // 1. LOCK IN fades in first
+    Animated.parallel([
+      Animated.timing(logoOpacity, {
+        toValue: 1,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+      Animated.spring(logoY, {
+        toValue: 0,
+        friction: 7,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // 2. Badge + title fades in 400ms later
+    setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(textOpacity, {
+          toValue: 1,
+          duration: 500,
+          useNativeDriver: true,
+        }),
+        Animated.spring(textY, {
+          toValue: 0,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }, 400);
+
+    // 3. Auto-dismiss after 2 seconds
+    const timer = setTimeout(onFinish, 2000);
+    return () => clearTimeout(timer);
+  }, [visible, logoOpacity, logoY, textOpacity, textY, onFinish]);
+
+  if (!visible) return null;
+
+  return (
+    <Modal transparent animationType="fade" visible={visible}>
+      <View style={welcomeStyles.container}>
+        {/* LOCK IN — same as index.jsx */}
+        <Animated.View
+          style={[
+            welcomeStyles.logoGroup,
+            { opacity: logoOpacity, transform: [{ translateY: logoY }] },
+          ]}
+        >
+          <Text style={welcomeStyles.splashTitle}>LOCK</Text>
+          <Text style={welcomeStyles.splashSubtitle}>IN</Text>
+        </Animated.View>
+
+        {/* Dumbbell Lottie */}
+        <LottieView
+          source={require("../../assets/animations/welcome.json")}
+          autoPlay
+          loop={false}
+          style={welcomeStyles.lottie}
+        />
+
+        {/* Welcome text */}
+        <Animated.View
+          style={[
+            welcomeStyles.textBlock,
+            { opacity: textOpacity, transform: [{ translateY: textY }] },
+          ]}
+        >
+          <View style={welcomeStyles.badge}>
+            <View style={welcomeStyles.badgePill}>
+              <Text style={welcomeStyles.badgePillText}>FOR</Text>
+            </View>
+            <Text style={welcomeStyles.badgeLabel}>YOUR FITNESS</Text>
+          </View>
+          <Text style={welcomeStyles.title}>Welcome Back 👋</Text>
+          <Text style={welcomeStyles.sub}>Let&apos;s get after it today</Text>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
 
 // ─── Shared Tab Bar ───────────────────────────────────────────────────────────
 export function TabBar({ activeTab, onTabPress }) {
@@ -244,6 +339,14 @@ export default function HomeScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("home");
 
+  // Module-level flag means this stays false after first visit ✅
+  const [showWelcome, setShowWelcome] = useState(!welcomeHasPlayed);
+
+  const handleWelcomeFinish = () => {
+    welcomeHasPlayed = true;
+    setShowWelcome(false);
+  };
+
   const headerOpacity = useRef(new Animated.Value(0)).current;
   const headerY = useRef(new Animated.Value(-20)).current;
   const contentOpacity = useRef(new Animated.Value(0)).current;
@@ -281,7 +384,7 @@ export default function HomeScreen() {
   }, [headerOpacity, headerY, contentOpacity, contentY]);
 
   const handleTabPress = (tabId) => {
-    if (tabId === "home") return; // already here
+    if (tabId === "home") return;
     setActiveTab(tabId);
     if (tabId === "workout") router.replace("/(tabs)/workout");
     if (tabId === "history") console.log("Navigate to history");
@@ -294,6 +397,9 @@ export default function HomeScreen() {
       <View style={styles.blobTop} />
       <View style={styles.blobBottom} />
       <View style={styles.blobAccent} />
+
+      {/* ── Welcome Lottie Overlay ── */}
+      <WelcomeAnimation visible={showWelcome} onFinish={handleWelcomeFinish} />
 
       {/* ── Header ── */}
       <Animated.View
@@ -466,7 +572,82 @@ export default function HomeScreen() {
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+// ─── Welcome Styles ───────────────────────────────────────────────────────────
+const welcomeStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoGroup: {
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  splashTitle: {
+    fontSize: 76,
+    fontWeight: "900",
+    color: Colors.textPrimary,
+    letterSpacing: 3,
+    lineHeight: 80,
+  },
+  splashSubtitle: {
+    fontSize: 26,
+    fontWeight: "300",
+    color: Colors.textSecondary,
+    letterSpacing: 10,
+    marginTop: 2,
+  },
+  lottie: {
+    width: 220,
+    height: 220,
+  },
+  textBlock: {
+    alignItems: "center",
+    marginTop: 4,
+  },
+  badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  badgePill: {
+    backgroundColor: Colors.primary,
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  badgePillText: {
+    color: Colors.textPrimary,
+    fontWeight: "800",
+    fontSize: 11,
+    letterSpacing: 1,
+  },
+  badgeLabel: {
+    color: Colors.textPrimary,
+    fontWeight: "700",
+    fontSize: 13,
+    letterSpacing: 3,
+  },
+  title: {
+    color: Colors.textPrimary,
+    fontSize: 28,
+    fontWeight: "900",
+    letterSpacing: 0.3,
+    textAlign: "center",
+  },
+  sub: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+    fontWeight: "400",
+    textAlign: "center",
+    marginTop: 4,
+  },
+});
+
+// ─── Main Styles ──────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   blobTop: {
@@ -496,7 +677,6 @@ const styles = StyleSheet.create({
     borderRadius: 120,
     backgroundColor: "#FF4D4D08",
   },
-
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -568,9 +748,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.background,
   },
-
   scrollContent: { paddingBottom: 20 },
-
   goalBanner: {
     marginHorizontal: 24,
     marginBottom: 28,
@@ -620,7 +798,6 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 2,
   },
-
   section: { paddingHorizontal: 24, marginBottom: 28 },
   sectionLast: { marginBottom: 12 },
   sectionRow: {
@@ -642,7 +819,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 14,
   },
-
   quickStartRow: { flexDirection: "row", gap: 12 },
   quickBtnWrap: { flex: 1 },
   quickStartBtn: {
@@ -680,7 +856,6 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   quickStartLabelAlt: { color: Colors.textSecondary },
-
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   statCard: {
     width: (width - 48 - 10) / 2,
@@ -716,7 +891,6 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     marginTop: 2,
   },
-
   templateScroll: { gap: 12, paddingRight: 24 },
   templateCard: {
     width: 148,
@@ -762,7 +936,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   templateDuration: { fontSize: 11, fontWeight: "700", letterSpacing: 0.5 },
-
   activityList: {
     backgroundColor: Colors.surface,
     borderRadius: 20,
@@ -819,7 +992,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   activitySets: { color: Colors.textTertiary, fontSize: 11, fontWeight: "600" },
-
   tabBar: {
     flexDirection: "row",
     backgroundColor: Colors.elevatedSurface,
