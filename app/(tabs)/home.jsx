@@ -386,9 +386,9 @@ export default function HomeScreen() {
   const handleTabPress = (tabId) => {
     if (tabId === "home") return;
     setActiveTab(tabId);
-    if (tabId === "workout") router.replace("/(tabs)/workout");
-    if (tabId === "history") console.log("Navigate to history");
-    if (tabId === "profile") console.log("Navigate to profile");
+    if (tabId === "workout") router.navigate("/(tabs)/workout");
+    if (tabId === "history") router.navigate("/(tabs)/history");
+    if (tabId === "profile") router.navigate("/(tabs)/profile");
   };
 
   return (

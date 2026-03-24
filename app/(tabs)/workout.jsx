@@ -1,15 +1,15 @@
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
-    Animated,
-    Platform,
-    Pressable,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
 
@@ -661,11 +661,11 @@ export default function WorkoutScreen() {
   }, [headerOpacity, headerY, contentOpacity]);
 
   const handleTabPress = (tabId) => {
-    if (tabId === "workout") return; // already here
+    if (tabId === "workout") return;
     setActiveTab(tabId);
-    if (tabId === "home") router.replace("/(tabs)/home");
-    if (tabId === "history") console.log("Navigate to history");
-    if (tabId === "profile") console.log("Navigate to profile");
+    if (tabId === "home") router.navigate("/(tabs)/home");
+    if (tabId === "history") router.navigate("/(tabs)/history");
+    if (tabId === "profile") router.navigate("/(tabs)/profile");
   };
 
   const handleCreateExercise = ({ name, muscle, category }) => {
