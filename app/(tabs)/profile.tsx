@@ -1,34 +1,87 @@
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
-    Animated,
-    Platform,
-    Pressable,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Switch,
-    Text,
-    View,
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface ProfileInfo {
+  name: string;
+  handle: string;
+  joined: string;
+  avatar: string;
+}
+
+interface AllTimeStat {
+  label: string;
+  value: string;
+  icon: string;
+}
+
+interface TopLift {
+  exercise: string;
+  weight: string;
+  reps: string;
+  icon: string;
+  color: string;
+}
+
+type SettingItemType = "toggle" | "value" | "action";
+
+interface SettingItem {
+  id: string;
+  label: string;
+  value?: string;
+  type: SettingItemType;
+  icon: string;
+  defaultOn?: boolean;
+}
+
+interface SettingsSection {
+  title: string;
+  items: SettingItem[];
+}
+
+interface TabItem {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+interface TabBarProps {
+  activeTab: string;
+  onTabPress: (tabId: string) => void;
+}
+
+interface SettingRowProps {
+  item: SettingItem;
+}
+
 // ─── Mock Data ────────────────────────────────────────────────────────────────
-const PROFILE = {
+const PROFILE: ProfileInfo = {
   name: "Kim Heng",
   handle: "@kimheng",
   joined: "Jan 2024",
   avatar: "K",
 };
 
-const ALL_TIME_STATS = [
+const ALL_TIME_STATS: AllTimeStat[] = [
   { label: "WORKOUTS", value: "142", icon: "🏅" },
   { label: "VOLUME", value: "186k kg", icon: "📦" },
   { label: "HOURS", value: "114 hr", icon: "⏱" },
   { label: "BEST STREAK", value: "21 days", icon: "🔥" },
 ];
 
-const TOP_LIFTS = [
+const TOP_LIFTS: TopLift[] = [
   {
     exercise: "Bench Press",
     weight: "100 kg",
@@ -59,7 +112,7 @@ const TOP_LIFTS = [
   },
 ];
 
-const SETTINGS_SECTIONS = [
+const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     title: "PREFERENCES",
     items: [
@@ -123,8 +176,8 @@ const SETTINGS_SECTIONS = [
 ];
 
 // ─── Tab Bar ──────────────────────────────────────────────────────────────────
-function TabBar({ activeTab, onTabPress }) {
-  const tabs = [
+function TabBar({ activeTab, onTabPress }: TabBarProps) {
+  const tabs: TabItem[] = [
     { id: "home", label: "Home", icon: "⚡" },
     { id: "workout", label: "Workout", icon: "💪" },
     { id: "history", label: "History", icon: "📋" },
@@ -159,8 +212,8 @@ function TabBar({ activeTab, onTabPress }) {
 }
 
 // ─── Setting Row ──────────────────────────────────────────────────────────────
-function SettingRow({ item }) {
-  const [enabled, setEnabled] = useState(item.defaultOn ?? false);
+function SettingRow({ item }: SettingRowProps) {
+  const [enabled, setEnabled] = useState<boolean>(item.defaultOn ?? false);
   return (
     <View style={styles.settingRow}>
       <View style={styles.settingLeft}>
@@ -192,7 +245,7 @@ function SettingRow({ item }) {
 // ─── Profile Screen ───────────────────────────────────────────────────────────
 export default function ProfileScreen() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState<string>("profile");
 
   const headerOpacity = useRef(new Animated.Value(0)).current;
   const headerY = useRef(new Animated.Value(-20)).current;
@@ -220,7 +273,7 @@ export default function ProfileScreen() {
     }, 150);
   }, [headerOpacity, headerY, contentOpacity]);
 
-  const handleTabPress = (tabId) => {
+  const handleTabPress = (tabId: string): void => {
     if (tabId === "profile") return;
     setActiveTab(tabId);
     if (tabId === "home") router.navigate("/(tabs)/home");

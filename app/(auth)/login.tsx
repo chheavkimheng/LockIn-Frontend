@@ -1,34 +1,35 @@
-// LoginScreen.jsx
+// LoginScreen.tsx
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
-    Animated,
-    Dimensions,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Animated,
+  Dimensions,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
+import { login } from "../../services/auth";
+
 Dimensions.get("window");
 
-// ─── Validation helpers ────────────────────────────────────────────────────────
-// RFC 5322-inspired email regex
+// ─── Validation helpers (unchanged) ─────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function validateEmail(value) {
+function validateEmail(value: string): string | null {
   if (!value.trim()) return "Email is required.";
   if (!EMAIL_REGEX.test(value.trim()))
     return "Enter a valid email address (e.g. you@example.com).";
   return null;
 }
 
-function validatePassword(value) {
+function validatePassword(value: string): string | null {
   if (!value) return "Password is required.";
   if (value.length < 8) return "Password must be at least 8 characters.";
   if (!/[A-Z]/.test(value))
@@ -36,18 +37,32 @@ function validatePassword(value) {
   if (!/[0-9]/.test(value)) return "Password must contain at least 1 number.";
   return null;
 }
-// ──────────────────────────────────────────────────────────────────────────────
 
-export default function LoginScreen({ navigation }) {
+interface FormErrors {
+  email: string | null;
+  password: string | null;
+}
+
+interface FormTouched {
+  email: boolean;
+  password: boolean;
+}
+
+export default function LoginScreen() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [focusedField, setFocusedField] = useState(null);
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
 
-  // Per-field error state; only shown after the field has been touched
-  const [errors, setErrors] = useState({ email: null, password: null });
-  const [touched, setTouched] = useState({ email: false, password: false });
+  const [errors, setErrors] = useState<FormErrors>({
+    email: null,
+    password: null,
+  });
+  const [touched, setTouched] = useState<FormTouched>({
+    email: false,
+    password: false,
+  });
 
   const btnScale = useRef(new Animated.Value(1)).current;
   const formOpacity = useRef(new Animated.Value(0)).current;
@@ -68,33 +83,40 @@ export default function LoginScreen({ navigation }) {
     ]).start();
   }, [formOpacity, formY]);
 
-  // Validate a single field and update errors state
-  const validateField = (field, value) => {
-    let error = null;
+  const validateField = (
+    field: keyof FormErrors,
+    value: string,
+  ): string | null => {
+    let error: string | null = null;
     if (field === "email") error = validateEmail(value);
     if (field === "password") error = validatePassword(value);
     setErrors((prev) => ({ ...prev, [field]: error }));
     return error;
   };
 
-  const handleBlur = (field, value) => {
+  const handleBlur = (field: keyof FormErrors, value: string): void => {
     setFocusedField(null);
     setTouched((prev) => ({ ...prev, [field]: true }));
     validateField(field, value);
   };
 
-  const handleLogin = () => {
-    // Touch all fields to reveal any hidden errors
-    const allTouched = { email: true, password: true };
+  const handleLogin = async (): Promise<void> => {
+    const allTouched: FormTouched = { email: true, password: true };
     setTouched(allTouched);
 
     const emailErr = validateEmail(email);
     const passwordErr = validatePassword(password);
     setErrors({ email: emailErr, password: passwordErr });
 
-    if (emailErr || passwordErr) return; // Abort if invalid
+    if (emailErr || passwordErr) return;
 
-    console.log("Logging in with:", email, password);
+    try {
+      await login(email, password);
+      router.replace("/(tabs)/home");
+    } catch (error: any) {
+      console.error(error);
+      alert(error.message || "Login failed");
+    }
   };
 
   const showEmailError = touched.email && errors.email;
@@ -104,7 +126,6 @@ export default function LoginScreen({ navigation }) {
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
 
-      {/* Background blobs */}
       <View style={styles.blobTop} />
       <View style={styles.blobBottom} />
 
@@ -112,10 +133,10 @@ export default function LoginScreen({ navigation }) {
         style={styles.inner}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        {/* Back button */}
+        {/* Back button – changed */}
         <Pressable
           style={styles.backBtn}
-          onPress={() => router.replace("/?skip=true")}
+          onPress={() => router.replace("/")}
           android_ripple={{
             color: Colors.border,
             borderless: true,
@@ -171,7 +192,7 @@ export default function LoginScreen({ navigation }) {
                 placeholder="you@example.com"
                 placeholderTextColor={Colors.textTertiary}
                 value={email}
-                onChangeText={(v) => {
+                onChangeText={(v: string) => {
                   setEmail(v);
                   if (touched.email) validateField("email", v);
                 }}
@@ -206,7 +227,7 @@ export default function LoginScreen({ navigation }) {
                 placeholder="••••••••"
                 placeholderTextColor={Colors.textTertiary}
                 value={password}
-                onChangeText={(v) => {
+                onChangeText={(v: string) => {
                   setPassword(v);
                   if (touched.password) validateField("password", v);
                 }}
@@ -258,14 +279,12 @@ export default function LoginScreen({ navigation }) {
             </Pressable>
           </Animated.View>
 
-          {/* Divider */}
           <View style={styles.orRow}>
             <View style={styles.divider} />
             <Text style={styles.orText}>or continue with</Text>
             <View style={styles.divider} />
           </View>
 
-          {/* Social buttons */}
           <View style={styles.socialRow}>
             <Pressable
               style={styles.socialBtn}
@@ -283,7 +302,6 @@ export default function LoginScreen({ navigation }) {
             </Pressable>
           </View>
 
-          {/* Sign up */}
           <View style={styles.signupRow}>
             <Text style={styles.signupHint}>Don&apos;t have an account? </Text>
             <Pressable onPress={() => router.push("/(auth)/register")}>

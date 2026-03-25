@@ -13,8 +13,64 @@ import {
 } from "react-native";
 import { Colors } from "../../constants/theme";
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface Exercise {
+  id: string;
+  name: string;
+  muscle: string;
+  category: string;
+  icon: string;
+  color: string;
+  custom: boolean;
+}
+
+interface Template {
+  id: string;
+  name: string;
+  icon: string;
+  exercises: string[];
+  color: string;
+  duration: string;
+  favorite: boolean;
+}
+
+interface TabItem {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+interface TabBarProps {
+  activeTab: string;
+  onTabPress: (tabId: string) => void;
+}
+
+interface ExerciseRowProps {
+  item: Exercise;
+  onPress?: (item: Exercise) => void;
+}
+
+interface TemplateCardProps {
+  item: Template;
+  onPress?: (item: Template) => void;
+  onDelete?: (item: Template) => void;
+}
+
+interface NewExerciseData {
+  name: string;
+  muscle: string;
+  category: string;
+}
+
+interface CreateExerciseSheetProps {
+  visible: boolean;
+  onClose: () => void;
+  onSave: (data: NewExerciseData) => void;
+  existingNames: string[];
+}
+
 // ─── Mock Data ────────────────────────────────────────────────────────────────
-const MUSCLE_GROUPS = [
+const MUSCLE_GROUPS: string[] = [
   "All",
   "Chest",
   "Back",
@@ -24,7 +80,7 @@ const MUSCLE_GROUPS = [
   "Core",
 ];
 
-const EXERCISES = [
+const EXERCISES: Exercise[] = [
   // Barbell
   {
     id: "e1",
@@ -229,7 +285,7 @@ const EXERCISES = [
   },
 ];
 
-const TEMPLATES = [
+const TEMPLATES: Template[] = [
   {
     id: "t1",
     name: "Push Day A",
@@ -316,8 +372,8 @@ const TEMPLATES = [
 ];
 
 // ─── Tab Bar (same as home) ───────────────────────────────────────────────────
-function TabBar({ activeTab, onTabPress }) {
-  const tabs = [
+function TabBar({ activeTab, onTabPress }: TabBarProps) {
+  const tabs: TabItem[] = [
     { id: "home", label: "Home", icon: "⚡" },
     { id: "workout", label: "Workout", icon: "💪" },
     { id: "history", label: "History", icon: "📋" },
@@ -352,7 +408,7 @@ function TabBar({ activeTab, onTabPress }) {
 }
 
 // ─── Exercise Row ─────────────────────────────────────────────────────────────
-function ExerciseRow({ item, onPress }) {
+function ExerciseRow({ item, onPress }: ExerciseRowProps) {
   const scale = useRef(new Animated.Value(1)).current;
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -420,7 +476,7 @@ function ExerciseRow({ item, onPress }) {
 }
 
 // ─── Template Card (vertical full-width) ─────────────────────────────────────
-function TemplateCard({ item, onPress, onDelete }) {
+function TemplateCard({ item, onPress, onDelete }: TemplateCardProps) {
   const scale = useRef(new Animated.Value(1)).current;
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -494,12 +550,12 @@ function TemplateCard({ item, onPress, onDelete }) {
 }
 
 // ─── Create Exercise Modal ────────────────────────────────────────────────────
-function CreateExerciseSheet({ visible, onClose, onSave, existingNames }) {
+function CreateExerciseSheet({ visible, onClose, onSave, existingNames }: CreateExerciseSheetProps) {
   const slideY = useRef(new Animated.Value(400)).current;
-  const [name, setName] = useState("");
-  const [muscle, setMuscle] = useState("Chest");
-  const [category, setCategory] = useState("Compound");
-  const [nameError, setNameError] = useState(null);
+  const [name, setName] = useState<string>("");
+  const [muscle, setMuscle] = useState<string>("Chest");
+  const [category, setCategory] = useState<string>("Compound");
+  const [nameError, setNameError] = useState<string | null>(null);
 
   React.useEffect(() => {
     Animated.spring(slideY, {
@@ -513,7 +569,7 @@ function CreateExerciseSheet({ visible, onClose, onSave, existingNames }) {
     }
   }, [visible, slideY]);
 
-  const handleSave = () => {
+  const handleSave = (): void => {
     if (!name.trim()) {
       setNameError("Exercise name is required.");
       return;
@@ -537,8 +593,8 @@ function CreateExerciseSheet({ visible, onClose, onSave, existingNames }) {
 
   if (!visible) return null;
 
-  const muscles = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
-  const categories = ["Compound", "Accessory"];
+  const muscles: string[] = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
+  const categories: string[] = ["Compound", "Accessory"];
 
   return (
     <View style={styles.sheetOverlay}>
@@ -556,7 +612,7 @@ function CreateExerciseSheet({ visible, onClose, onSave, existingNames }) {
             placeholder="e.g. Cable Lateral Raise"
             placeholderTextColor={Colors.textTertiary}
             value={name}
-            onChangeText={(v) => {
+            onChangeText={(v: string) => {
               setName(v);
               if (nameError) setNameError(null);
             }}
@@ -627,12 +683,12 @@ function CreateExerciseSheet({ visible, onClose, onSave, existingNames }) {
 // ─── Workout Screen ───────────────────────────────────────────────────────────
 export default function WorkoutScreen() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("workout");
-  const [activeSegment, setActiveSegment] = useState("templates"); // "templates" | "exercises"
-  const [selectedMuscle, setSelectedMuscle] = useState("All");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [exercises, setExercises] = useState(EXERCISES);
-  const [showCreateSheet, setShowCreateSheet] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>("workout");
+  const [activeSegment, setActiveSegment] = useState<"templates" | "exercises">("templates");
+  const [selectedMuscle, setSelectedMuscle] = useState<string>("All");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [exercises, setExercises] = useState<Exercise[]>(EXERCISES);
+  const [showCreateSheet, setShowCreateSheet] = useState<boolean>(false);
 
   const headerOpacity = useRef(new Animated.Value(0)).current;
   const headerY = useRef(new Animated.Value(-20)).current;
@@ -660,7 +716,7 @@ export default function WorkoutScreen() {
     }, 150);
   }, [headerOpacity, headerY, contentOpacity]);
 
-  const handleTabPress = (tabId) => {
+  const handleTabPress = (tabId: string): void => {
     if (tabId === "workout") return;
     setActiveTab(tabId);
     if (tabId === "home") router.navigate("/(tabs)/home");
@@ -668,8 +724,8 @@ export default function WorkoutScreen() {
     if (tabId === "profile") router.navigate("/(tabs)/profile");
   };
 
-  const handleCreateExercise = ({ name, muscle, category }) => {
-    const icons = {
+  const handleCreateExercise = ({ name, muscle, category }: NewExerciseData): void => {
+    const icons: Record<string, string> = {
       Chest: "💪",
       Back: "🏋️",
       Legs: "🦵",
@@ -677,7 +733,7 @@ export default function WorkoutScreen() {
       Arms: "💥",
       Core: "🔥",
     };
-    const colors = {
+    const colors: Record<string, string> = {
       Chest: "#FF4D4D",
       Back: "#4D9FFF",
       Legs: "#FF9F4D",
@@ -685,7 +741,7 @@ export default function WorkoutScreen() {
       Arms: "#FF9F4D",
       Core: "#4DFFB4",
     };
-    const newEx = {
+    const newEx: Exercise = {
       id: `custom_${Date.now()}`,
       name,
       muscle,
@@ -709,7 +765,7 @@ export default function WorkoutScreen() {
   });
 
   // Group exercises by muscle
-  const groupedExercises = filteredExercises.reduce((acc, ex) => {
+  const groupedExercises = filteredExercises.reduce<Record<string, Exercise[]>>((acc, ex) => {
     if (!acc[ex.muscle]) acc[ex.muscle] = [];
     acc[ex.muscle].push(ex);
     return acc;

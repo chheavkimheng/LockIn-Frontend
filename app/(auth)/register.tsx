@@ -1,41 +1,41 @@
-// RegisterScreen.jsx
+// RegisterScreen.tsx
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
-    Animated,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Animated,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
+import { register } from "../../services/auth";
 
-// ─── Validation helpers ────────────────────────────────────────────────────────
+// ─── Validation helpers (unchanged) ──────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Full name: at least two words, letters only (including accented characters)
 const NAME_REGEX = /^[A-Za-zÀ-ÖØ-öø-ÿ]+([\s'-][A-Za-zÀ-ÖØ-öø-ÿ]+)+$/;
 
-function validateFullName(value) {
+function validateFullName(value: string): string | null {
   if (!value.trim()) return "Full name is required.";
   if (!NAME_REGEX.test(value.trim()))
     return "Enter your first and last name (letters only, e.g. Jane Doe).";
   return null;
 }
 
-function validateEmail(value) {
+function validateEmail(value: string): string | null {
   if (!value.trim()) return "Email is required.";
   if (!EMAIL_REGEX.test(value.trim()))
     return "Enter a valid email address (e.g. you@example.com).";
   return null;
 }
 
-function validatePassword(value) {
+function validatePassword(value: string): string | null {
   if (!value) return "Password is required.";
   if (value.length < 8) return "Password must be at least 8 characters.";
   if (!/[A-Z]/.test(value))
@@ -44,33 +44,58 @@ function validatePassword(value) {
   return null;
 }
 
-function validateConfirmPassword(password, confirmValue) {
+function validateConfirmPassword(
+  password: string,
+  confirmValue: string,
+): string | null {
   if (!confirmValue) return "Please confirm your password.";
   if (confirmValue !== password) return "Passwords do not match.";
   return null;
 }
-// ──────────────────────────────────────────────────────────────────────────────
 
-const FIELDS = ["fullName", "email", "password", "confirmPassword"];
+type FieldKey = "fullName" | "email" | "password" | "confirmPassword";
+const FIELDS: FieldKey[] = ["fullName", "email", "password", "confirmPassword"];
 
-export default function RegisterScreen({ navigation }) {
+interface FormErrors {
+  fullName: string | null;
+  email: string | null;
+  password: string | null;
+  confirmPassword: string | null;
+}
+
+interface FormTouched {
+  fullName: boolean;
+  email: boolean;
+  password: boolean;
+  confirmPassword: boolean;
+}
+
+interface FormValues {
+  fullName: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+}
+
+export default function RegisterScreen() {
   const router = useRouter();
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [focusedField, setFocusedField] = useState(null);
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [fullName, setFullName] = useState<string>("");
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
+  const [confirmPassword, setConfirmPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] =
+    useState<boolean>(false);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [agreedToTerms, setAgreedToTerms] = useState<boolean>(false);
 
-  const [errors, setErrors] = useState({
+  const [errors, setErrors] = useState<FormErrors>({
     fullName: null,
     email: null,
     password: null,
     confirmPassword: null,
   });
-  const [touched, setTouched] = useState({
+  const [touched, setTouched] = useState<FormTouched>({
     fullName: false,
     email: false,
     password: false,
@@ -96,7 +121,7 @@ export default function RegisterScreen({ navigation }) {
     ]).start();
   }, [formOpacity, formY]);
 
-  const getFieldError = (field, value) => {
+  const getFieldError = (field: FieldKey, value: string): string | null => {
     switch (field) {
       case "fullName":
         return validateFullName(value);
@@ -111,36 +136,53 @@ export default function RegisterScreen({ navigation }) {
     }
   };
 
-  const validateField = (field, value) => {
+  const validateField = (field: FieldKey, value: string): string | null => {
     const error = getFieldError(field, value);
     setErrors((prev) => ({ ...prev, [field]: error }));
     return error;
   };
 
-  const handleBlur = (field, value) => {
+  const handleBlur = (field: FieldKey, value: string): void => {
     setFocusedField(null);
     setTouched((prev) => ({ ...prev, [field]: true }));
     validateField(field, value);
   };
 
-  const handleRegister = () => {
-    const allTouched = Object.fromEntries(FIELDS.map((f) => [f, true]));
+  const handleRegister = async (): Promise<void> => {
+    const allTouched = Object.fromEntries(
+      FIELDS.map((f) => [f, true]),
+    ) as unknown as FormTouched;
     setTouched(allTouched);
 
-    const currentValues = { fullName, email, password, confirmPassword };
+    const currentValues: FormValues = {
+      fullName,
+      email,
+      password,
+      confirmPassword,
+    };
     const newErrors = Object.fromEntries(
       FIELDS.map((f) => [f, getFieldError(f, currentValues[f])]),
-    );
+    ) as unknown as FormErrors;
     setErrors(newErrors);
 
     const hasError = FIELDS.some((f) => newErrors[f]);
     if (hasError) return;
-    if (!agreedToTerms) return;
+    if (!agreedToTerms) {
+      alert("You must agree to the Terms of Service");
+      return;
+    }
 
-    console.log("Registering with:", fullName, email, password);
+    try {
+      await register(fullName, email, password);
+      router.replace("/(tabs)/home");
+    } catch (error: any) {
+      console.error(error);
+      alert(error.message || "Registration failed");
+    }
   };
 
-  const showErr = (field) => touched[field] && errors[field];
+  const showErr = (field: FieldKey): string | null =>
+    touched[field] ? errors[field] : null;
 
   return (
     <View style={styles.root}>
@@ -158,10 +200,10 @@ export default function RegisterScreen({ navigation }) {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Back button */}
+          {/* Back button – changed */}
           <Pressable
             style={styles.backBtn}
-            onPress={() => router.replace("/?skip=true")}
+            onPress={() => router.replace("/")}
             android_ripple={{
               color: Colors.border,
               borderless: true,
@@ -174,6 +216,7 @@ export default function RegisterScreen({ navigation }) {
               resizeMode="contain"
             />
           </Pressable>
+
           {/* Header */}
           <Animated.View
             style={[
@@ -216,7 +259,7 @@ export default function RegisterScreen({ navigation }) {
                   placeholder="Jane Doe"
                   placeholderTextColor={Colors.textTertiary}
                   value={fullName}
-                  onChangeText={(v) => {
+                  onChangeText={(v: string) => {
                     setFullName(v);
                     if (touched.fullName) validateField("fullName", v);
                   }}
@@ -250,7 +293,7 @@ export default function RegisterScreen({ navigation }) {
                   placeholder="you@example.com"
                   placeholderTextColor={Colors.textTertiary}
                   value={email}
-                  onChangeText={(v) => {
+                  onChangeText={(v: string) => {
                     setEmail(v);
                     if (touched.email) validateField("email", v);
                   }}
@@ -285,10 +328,9 @@ export default function RegisterScreen({ navigation }) {
                   placeholder="••••••••"
                   placeholderTextColor={Colors.textTertiary}
                   value={password}
-                  onChangeText={(v) => {
+                  onChangeText={(v: string) => {
                     setPassword(v);
                     if (touched.password) validateField("password", v);
-                    // Re-validate confirm too if already touched
                     if (touched.confirmPassword)
                       setErrors((prev) => ({
                         ...prev,
@@ -315,7 +357,6 @@ export default function RegisterScreen({ navigation }) {
                   <Text style={styles.errorText}>{errors.password}</Text>
                 </View>
               )}
-              {/* Password strength hint shown when field is focused and not yet erroring */}
               {focusedField === "password" && !showErr("password") && (
                 <Text style={styles.hintText}>
                   Min 8 characters · 1 uppercase · 1 number
@@ -339,7 +380,7 @@ export default function RegisterScreen({ navigation }) {
                   placeholder="••••••••"
                   placeholderTextColor={Colors.textTertiary}
                   value={confirmPassword}
-                  onChangeText={(v) => {
+                  onChangeText={(v: string) => {
                     setConfirmPassword(v);
                     if (touched.confirmPassword)
                       validateField("confirmPassword", v);
@@ -412,14 +453,12 @@ export default function RegisterScreen({ navigation }) {
               </Pressable>
             </Animated.View>
 
-            {/* Divider */}
             <View style={styles.orRow}>
               <View style={styles.divider} />
               <Text style={styles.orText}>or sign up with</Text>
               <View style={styles.divider} />
             </View>
 
-            {/* Social buttons */}
             <View style={styles.socialRow}>
               <Pressable
                 style={styles.socialBtn}
@@ -437,10 +476,9 @@ export default function RegisterScreen({ navigation }) {
               </Pressable>
             </View>
 
-            {/* Login link */}
             <View style={styles.loginRow}>
               <Text style={styles.loginHint}>Already have an account? </Text>
-              <Pressable onPress={() => router.push("/login")}>
+              <Pressable onPress={() => router.push("/(auth)/login")}>
                 <Text style={styles.loginLink}>Log In</Text>
               </Pressable>
             </View>

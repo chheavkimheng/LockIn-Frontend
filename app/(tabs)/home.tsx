@@ -20,8 +20,66 @@ const { width } = Dimensions.get("window");
 // ── Module-level flag — survives navigation, resets only on full app restart ──
 let welcomeHasPlayed = false;
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface FavoriteTemplate {
+  id: string;
+  name: string;
+  icon: string;
+  exercises: number;
+  duration: string;
+  color: string;
+}
+
+interface Stat {
+  label: string;
+  value: string;
+  sub: string;
+  icon: string;
+}
+
+interface RecentActivity {
+  id: string;
+  name: string;
+  icon: string;
+  date: string;
+  duration: string;
+  volume: string;
+  sets: number;
+  color: string;
+}
+
+interface TabItem {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+interface TabBarProps {
+  activeTab: string;
+  onTabPress: (tabId: string) => void;
+}
+
+interface WelcomeAnimationProps {
+  visible: boolean;
+  onFinish: () => void;
+}
+
+interface TemplateCardProps {
+  item: FavoriteTemplate;
+  onPress: (item: FavoriteTemplate) => void;
+}
+
+interface StatCardProps {
+  item: Stat;
+  index: number;
+}
+
+interface ActivityItemProps {
+  item: RecentActivity;
+}
+
 // ─── Mock Data ────────────────────────────────────────────────────────────────
-const FAVORITE_TEMPLATES = [
+const FAVORITE_TEMPLATES: FavoriteTemplate[] = [
   {
     id: "1",
     name: "Push Day",
@@ -64,14 +122,14 @@ const FAVORITE_TEMPLATES = [
   },
 ];
 
-const STATS = [
+const STATS: Stat[] = [
   { label: "WORKOUTS", value: "18", sub: "this month", icon: "🏅" },
   { label: "VOLUME", value: "24.6k", sub: "kg lifted", icon: "📦" },
   { label: "STREAK", value: "7", sub: "day streak", icon: "🔥" },
   { label: "AVG TIME", value: "48m", sub: "per session", icon: "⏱" },
 ];
 
-const RECENT_ACTIVITY = [
+const RECENT_ACTIVITY: RecentActivity[] = [
   {
     id: "1",
     name: "Push Day",
@@ -105,7 +163,7 @@ const RECENT_ACTIVITY = [
 ];
 
 // ─── Welcome Lottie Overlay ───────────────────────────────────────────────────
-function WelcomeAnimation({ visible, onFinish }) {
+function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
   const textOpacity = useRef(new Animated.Value(0)).current;
   const textY = useRef(new Animated.Value(20)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
@@ -154,7 +212,7 @@ function WelcomeAnimation({ visible, onFinish }) {
   return (
     <Modal transparent animationType="fade" visible={visible}>
       <View style={welcomeStyles.container}>
-        {/* LOCK IN — same as index.jsx */}
+        {/* LOCK IN — same as index.tsx */}
         <Animated.View
           style={[
             welcomeStyles.logoGroup,
@@ -195,8 +253,8 @@ function WelcomeAnimation({ visible, onFinish }) {
 }
 
 // ─── Shared Tab Bar ───────────────────────────────────────────────────────────
-export function TabBar({ activeTab, onTabPress }) {
-  const tabs = [
+export function TabBar({ activeTab, onTabPress }: TabBarProps) {
+  const tabs: TabItem[] = [
     { id: "home", label: "Home", icon: "⚡" },
     { id: "workout", label: "Workout", icon: "💪" },
     { id: "history", label: "History", icon: "📋" },
@@ -231,7 +289,7 @@ export function TabBar({ activeTab, onTabPress }) {
 }
 
 // ─── Template Card ────────────────────────────────────────────────────────────
-function TemplateCard({ item, onPress }) {
+function TemplateCard({ item, onPress }: TemplateCardProps) {
   const scale = useRef(new Animated.Value(1)).current;
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -281,7 +339,7 @@ function TemplateCard({ item, onPress }) {
 }
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
-function StatCard({ item, index }) {
+function StatCard({ item, index }: StatCardProps) {
   const isHighlighted = index === 2;
   return (
     <View
@@ -300,7 +358,7 @@ function StatCard({ item, index }) {
 }
 
 // ─── Activity Item ────────────────────────────────────────────────────────────
-function ActivityItem({ item }) {
+function ActivityItem({ item }: ActivityItemProps) {
   return (
     <View style={styles.activityItem}>
       <View
@@ -337,12 +395,12 @@ function ActivityItem({ item }) {
 // ─── Dashboard Screen ─────────────────────────────────────────────────────────
 export default function HomeScreen() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("home");
+  const [activeTab, setActiveTab] = useState<string>("home");
 
   // Module-level flag means this stays false after first visit ✅
-  const [showWelcome, setShowWelcome] = useState(!welcomeHasPlayed);
+  const [showWelcome, setShowWelcome] = useState<boolean>(!welcomeHasPlayed);
 
-  const handleWelcomeFinish = () => {
+  const handleWelcomeFinish = (): void => {
     welcomeHasPlayed = true;
     setShowWelcome(false);
   };
@@ -383,7 +441,7 @@ export default function HomeScreen() {
     }, 150);
   }, [headerOpacity, headerY, contentOpacity, contentY]);
 
-  const handleTabPress = (tabId) => {
+  const handleTabPress = (tabId: string): void => {
     if (tabId === "home") return;
     setActiveTab(tabId);
     if (tabId === "workout") router.navigate("/(tabs)/workout");

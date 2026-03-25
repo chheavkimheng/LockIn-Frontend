@@ -1,22 +1,33 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-  Animated,
-  Dimensions,
-  ImageBackground,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Animated,
+    Dimensions,
+    ImageBackground,
+    Pressable,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { Colors } from "../constants/theme";
+import { getToken } from "../services/storage";
 
 const { height } = Dimensions.get("window");
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface SplashScreenProps {
+  onFinish: () => void;
+}
+
+interface WelcomeScreenProps {
+  onStart: () => void;
+  onLogin: () => void;
+}
+
 // ─── Splash Screen ────────────────────────────────────────────────────────────
-function SplashScreen({ onFinish }) {
+function SplashScreen({ onFinish }: SplashScreenProps) {
   const screenOpacity = useRef(new Animated.Value(1)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const logoY = useRef(new Animated.Value(30)).current;
@@ -70,7 +81,7 @@ function SplashScreen({ onFinish }) {
 }
 
 // ─── Welcome Screen ───────────────────────────────────────────────────────────
-function WelcomeScreen({ onStart, onLogin }) {
+function WelcomeScreen({ onStart, onLogin }: WelcomeScreenProps) {
   const contentOpacity = useRef(new Animated.Value(0)).current;
   const contentY = useRef(new Animated.Value(40)).current;
   const btnScale = useRef(new Animated.Value(1)).current;
@@ -133,7 +144,7 @@ function WelcomeScreen({ onStart, onLogin }) {
                     useNativeDriver: true,
                   }).start()
                 }
-                onPress={() => onStart()}
+                onPress={onStart}
               >
                 <Text style={styles.startBtnText}>START</Text>
               </TouchableOpacity>
@@ -156,11 +167,35 @@ function WelcomeScreen({ onStart, onLogin }) {
     </View>
   );
 }
+
 // ─── Root ─────────────────────────────────────────────────────────────────────
+type ScreenName = "splash" | "welcome";
+
+// 1. Create a module-level variable to track the session state
+let hasShownSplashThisSession = false;
+
 export default function HomeWorkoutOnboarding() {
   const router = useRouter();
-  const { skip } = useLocalSearchParams();
-  const [screen, setScreen] = useState(skip === "true" ? "welcome" : "splash");
+  const { skip } = useLocalSearchParams<{ skip?: string }>();
+
+  // 2. Check the variable during initial state setup
+  const [screen, setScreen] = useState<ScreenName>(
+    skip === "true" || hasShownSplashThisSession ? "welcome" : "splash",
+  );
+
+  useEffect(() => {
+    // 3. Mark the splash screen as shown for any future visits in this session
+    hasShownSplashThisSession = true;
+
+    const checkAuth = async () => {
+      const token = await getToken();
+      if (token) {
+        // Already logged in → go straight to home
+        router.replace("/(tabs)/home");
+      }
+    };
+    checkAuth();
+  }, [router]);
 
   return (
     <View style={{ flex: 1, backgroundColor: Colors.background }}>
@@ -168,14 +203,15 @@ export default function HomeWorkoutOnboarding() {
         <SplashScreen onFinish={() => setScreen("welcome")} />
       ) : (
         <WelcomeScreen
-          onStart={() => router.push("/(tabs)/home")}
+          onStart={() => router.push("/(auth)/register")}
           onLogin={() => router.push("/(auth)/login")}
         />
       )}
     </View>
   );
 }
-// ─── Styles ───────────────────────────────────────────────────────────────────
+
+// ─── Styles (unchanged) ──────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   splashRoot: {
     flex: 1,

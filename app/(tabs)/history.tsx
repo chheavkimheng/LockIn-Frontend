@@ -1,19 +1,62 @@
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
-    Animated,
-    Platform,
-    Pressable,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    View,
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface HistoryEntry {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  date: string;
+  dateRaw: string;
+  duration: string;
+  volume: string;
+  sets: number;
+  prs: number;
+  exercises: string[];
+}
+
+interface WeeklyStat {
+  day: string;
+  done: boolean;
+  label: string;
+}
+
+interface MonthStat {
+  label: string;
+  value: string;
+  icon: string;
+}
+
+interface TabItem {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+interface TabBarProps {
+  activeTab: string;
+  onTabPress: (tabId: string) => void;
+}
+
+interface HistoryItemProps {
+  item: HistoryEntry;
+  onPress?: (item: HistoryEntry) => void;
+}
+
 // ─── Mock Data ────────────────────────────────────────────────────────────────
-const HISTORY = [
+const HISTORY: HistoryEntry[] = [
   {
     id: "h1",
     name: "Push Day A",
@@ -117,7 +160,7 @@ const HISTORY = [
   },
 ];
 
-const WEEKLY_STATS = [
+const WEEKLY_STATS: WeeklyStat[] = [
   { day: "M", done: true, label: "Pull" },
   { day: "T", done: true, label: "Legs" },
   { day: "W", done: true, label: "Push" },
@@ -127,7 +170,7 @@ const WEEKLY_STATS = [
   { day: "S", done: false, label: "" },
 ];
 
-const MONTH_STATS = [
+const MONTH_STATS: MonthStat[] = [
   { label: "WORKOUTS", value: "18", icon: "🏅" },
   { label: "VOLUME", value: "24.6k kg", icon: "📦" },
   { label: "AVG TIME", value: "48 min", icon: "⏱" },
@@ -135,8 +178,8 @@ const MONTH_STATS = [
 ];
 
 // ─── Tab Bar ──────────────────────────────────────────────────────────────────
-function TabBar({ activeTab, onTabPress }) {
-  const tabs = [
+function TabBar({ activeTab, onTabPress }: TabBarProps) {
+  const tabs: TabItem[] = [
     { id: "home", label: "Home", icon: "⚡" },
     { id: "workout", label: "Workout", icon: "💪" },
     { id: "history", label: "History", icon: "📋" },
@@ -171,7 +214,7 @@ function TabBar({ activeTab, onTabPress }) {
 }
 
 // ─── History Item ─────────────────────────────────────────────────────────────
-function HistoryItem({ item, onPress }) {
+function HistoryItem({ item, onPress }: HistoryItemProps) {
   const scale = useRef(new Animated.Value(1)).current;
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -241,8 +284,8 @@ function HistoryItem({ item, onPress }) {
 // ─── History Screen ───────────────────────────────────────────────────────────
 export default function HistoryScreen() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("history");
-  const [activeFilter, setActiveFilter] = useState("All");
+  const [activeTab, setActiveTab] = useState<string>("history");
+  const [activeFilter, setActiveFilter] = useState<string>("All");
 
   const headerOpacity = useRef(new Animated.Value(0)).current;
   const headerY = useRef(new Animated.Value(-20)).current;
@@ -270,7 +313,7 @@ export default function HistoryScreen() {
     }, 150);
   }, [headerOpacity, headerY, contentOpacity]);
 
-  const handleTabPress = (tabId) => {
+  const handleTabPress = (tabId: string): void => {
     if (tabId === "history") return;
     setActiveTab(tabId);
     if (tabId === "home") router.navigate("/(tabs)/home");
@@ -278,7 +321,7 @@ export default function HistoryScreen() {
     if (tabId === "profile") router.navigate("/(tabs)/profile");
   };
 
-  const filters = ["All", "This Week", "This Month"];
+  const filters: string[] = ["All", "This Week", "This Month"];
   const totalWorkouts = 18;
 
   return (
