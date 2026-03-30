@@ -1,15 +1,13 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import { Platform } from "react-native";
+import { DayOfWeek, NotificationPreferences } from "../types/notification";
+import { UserPreferences } from "../types/profile";
 
+// ─── COLORS ───────────────────────────────────────────────────────────────────
 export const Colors = {
   // Backgrounds
   background: "#0F1415",
   surface: "#151B1C",
-  elevatedSurface: "#1C2426",
+  surfaceElevated: "#1C2426", // unified name (was 'elevatedSurface' in Colors)
 
   // Borders
   border: "#2A3335",
@@ -21,10 +19,11 @@ export const Colors = {
   primaryGradient: "#00C2B2",
 
   // Text
-  textPrimary: "#E6F1F0",
+  text: "#E6F1F0", // unified name (was 'textPrimary' in Colors)
   textSecondary: "#A7B4B3",
   textTertiary: "#6C7A79",
   textDisabled: "#4A5554",
+  textMuted: "#4A5554",
 
   // Semantic
   success: "#2ECC71",
@@ -54,15 +53,12 @@ export const Colors = {
   },
 };
 
+// ─── FONTS ────────────────────────────────────────────────────────────────────
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: "system-ui",
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: "ui-serif",
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: "ui-rounded",
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: "ui-monospace",
   },
   default: {
@@ -79,3 +75,54 @@ export const Fonts = Platform.select({
     mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
   },
 });
+
+// ─── PROFILE ──────────────────────────────────────────────────────────────────
+export const WEIGHT_LIMITS = {
+  kg: { min: 30, max: 300 },
+  lbs: { min: 66, max: 661 },
+};
+
+export const VALID_IMAGE_TYPES = ["jpg", "jpeg", "png"];
+
+// ─── PREFERENCES ──────────────────────────────────────────────────────────────
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  weightUnit: "kg",
+  themeMode: "dark",
+  restTimes: {
+    compound: 180,
+    cardio: 60,
+    flexibility: 30,
+    hiit: 45,
+  },
+};
+
+export const REST_TIME_OPTIONS = [15, 30, 45, 60, 90, 120, 180, 240, 300];
+
+// ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
+export const DAYS_OF_WEEK: { key: DayOfWeek; short: string; label: string }[] =
+  [
+    { key: "monday", short: "M", label: "Monday" },
+    { key: "tuesday", short: "T", label: "Tuesday" },
+    { key: "wednesday", short: "W", label: "Wednesday" },
+    { key: "thursday", short: "T", label: "Thursday" },
+    { key: "friday", short: "F", label: "Friday" },
+    { key: "saturday", short: "S", label: "Saturday" },
+    { key: "sunday", short: "S", label: "Sunday" },
+  ];
+
+export const MINUTE_OPTIONS = [0, 15, 30, 45];
+
+// FR-NOTIFY-001: default 6:00 PM, every day
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  enabled: false,
+  reminderTime: { hour: 18, minute: 0 },
+  activeDays: [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+  ],
+};

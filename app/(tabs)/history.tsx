@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
   Animated,
@@ -37,17 +36,6 @@ interface MonthStat {
   label: string;
   value: string;
   icon: string;
-}
-
-interface TabItem {
-  id: string;
-  label: string;
-  icon: string;
-}
-
-interface TabBarProps {
-  activeTab: string;
-  onTabPress: (tabId: string) => void;
 }
 
 interface HistoryItemProps {
@@ -177,42 +165,6 @@ const MONTH_STATS: MonthStat[] = [
   { label: "BEST STREAK", value: "7 days", icon: "🔥" },
 ];
 
-// ─── Tab Bar ──────────────────────────────────────────────────────────────────
-function TabBar({ activeTab, onTabPress }: TabBarProps) {
-  const tabs: TabItem[] = [
-    { id: "home", label: "Home", icon: "⚡" },
-    { id: "workout", label: "Workout", icon: "💪" },
-    { id: "history", label: "History", icon: "📋" },
-    { id: "profile", label: "Profile", icon: "👤" },
-  ];
-  return (
-    <View style={styles.tabBar}>
-      {tabs.map((tab) => {
-        const isActive = activeTab === tab.id;
-        return (
-          <Pressable
-            key={tab.id}
-            style={styles.tabItem}
-            onPress={() => onTabPress(tab.id)}
-          >
-            <View
-              style={[styles.tabIconWrap, isActive && styles.tabIconActive]}
-            >
-              <Text style={[styles.tabIcon, isActive && styles.tabIconBig]}>
-                {tab.icon}
-              </Text>
-              {isActive && <View style={styles.tabActiveDot} />}
-            </View>
-            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-              {tab.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 // ─── History Item ─────────────────────────────────────────────────────────────
 function HistoryItem({ item, onPress }: HistoryItemProps) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -283,8 +235,6 @@ function HistoryItem({ item, onPress }: HistoryItemProps) {
 
 // ─── History Screen ───────────────────────────────────────────────────────────
 export default function HistoryScreen() {
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState<string>("history");
   const [activeFilter, setActiveFilter] = useState<string>("All");
 
   const headerOpacity = useRef(new Animated.Value(0)).current;
@@ -312,14 +262,6 @@ export default function HistoryScreen() {
       }).start();
     }, 150);
   }, [headerOpacity, headerY, contentOpacity]);
-
-  const handleTabPress = (tabId: string): void => {
-    if (tabId === "history") return;
-    setActiveTab(tabId);
-    if (tabId === "home") router.navigate("/(tabs)/home");
-    if (tabId === "workout") router.navigate("/(tabs)/workout");
-    if (tabId === "profile") router.navigate("/(tabs)/profile");
-  };
 
   const filters: string[] = ["All", "This Week", "This Month"];
   const totalWorkouts = 18;
@@ -438,8 +380,6 @@ export default function HistoryScreen() {
           ))}
         </Animated.View>
       </ScrollView>
-
-      <TabBar activeTab={activeTab} onTabPress={handleTabPress} />
     </View>
   );
 }
@@ -490,13 +430,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgePillText: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "800",
     fontSize: 11,
     letterSpacing: 1,
   },
   badgeLabel: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "700",
     fontSize: 13,
     letterSpacing: 3,
@@ -504,7 +444,7 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 36,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     letterSpacing: 0.3,
     marginBottom: 2,
   },
@@ -526,7 +466,7 @@ const styles = StyleSheet.create({
   },
   totalNum: { color: Colors.primary, fontSize: 22, fontWeight: "900" },
   totalLabel: {
-    color: Colors.primary,
+    color: Colors.text,
     fontSize: 9,
     fontWeight: "700",
     letterSpacing: 1,
@@ -554,7 +494,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: Colors.elevatedSurface,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1.5,
     borderColor: Colors.border,
     alignItems: "center",
@@ -583,7 +523,7 @@ const styles = StyleSheet.create({
   },
   miniStatIcon: { fontSize: 18, marginBottom: 6 },
   miniStatValue: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 16,
     fontWeight: "900",
     marginBottom: 2,
@@ -614,7 +554,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
-  filterPillTextActive: { color: Colors.textPrimary },
+  filterPillTextActive: { color: Colors.text },
 
   // Section
   sectionRow: {
@@ -664,7 +604,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 2,
   },
-  historyName: { color: Colors.textPrimary, fontSize: 15, fontWeight: "800" },
+  historyName: { color: Colors.text, fontSize: 15, fontWeight: "800" },
   prBadge: {
     backgroundColor: "#FFD70020",
     borderRadius: 8,
@@ -697,7 +637,7 @@ const styles = StyleSheet.create({
   // Tab Bar
   tabBar: {
     flexDirection: "row",
-    backgroundColor: Colors.elevatedSurface,
+    backgroundColor: Colors.surfaceElevated,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     paddingBottom: Platform.OS === "ios" ? 24 : 14,

@@ -5,7 +5,6 @@ import {
   Animated,
   Dimensions,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -46,17 +45,6 @@ interface RecentActivity {
   volume: string;
   sets: number;
   color: string;
-}
-
-interface TabItem {
-  id: string;
-  label: string;
-  icon: string;
-}
-
-interface TabBarProps {
-  activeTab: string;
-  onTabPress: (tabId: string) => void;
 }
 
 interface WelcomeAnimationProps {
@@ -172,7 +160,6 @@ function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
   React.useEffect(() => {
     if (!visible) return;
 
-    // 1. LOCK IN fades in first
     Animated.parallel([
       Animated.timing(logoOpacity, {
         toValue: 1,
@@ -186,7 +173,6 @@ function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
       }),
     ]).start();
 
-    // 2. Badge + title fades in 400ms later
     setTimeout(() => {
       Animated.parallel([
         Animated.timing(textOpacity, {
@@ -202,7 +188,6 @@ function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
       ]).start();
     }, 400);
 
-    // 3. Auto-dismiss after 2 seconds
     const timer = setTimeout(onFinish, 2000);
     return () => clearTimeout(timer);
   }, [visible, logoOpacity, logoY, textOpacity, textY, onFinish]);
@@ -212,7 +197,6 @@ function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
   return (
     <Modal transparent animationType="fade" visible={visible}>
       <View style={welcomeStyles.container}>
-        {/* LOCK IN — same as index.tsx */}
         <Animated.View
           style={[
             welcomeStyles.logoGroup,
@@ -223,7 +207,6 @@ function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
           <Text style={welcomeStyles.splashSubtitle}>IN</Text>
         </Animated.View>
 
-        {/* Dumbbell Lottie */}
         <LottieView
           source={require("../../assets/animations/welcome.json")}
           autoPlay
@@ -231,7 +214,6 @@ function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
           style={welcomeStyles.lottie}
         />
 
-        {/* Welcome text */}
         <Animated.View
           style={[
             welcomeStyles.textBlock,
@@ -249,42 +231,6 @@ function WelcomeAnimation({ visible, onFinish }: WelcomeAnimationProps) {
         </Animated.View>
       </View>
     </Modal>
-  );
-}
-
-// ─── Shared Tab Bar ───────────────────────────────────────────────────────────
-export function TabBar({ activeTab, onTabPress }: TabBarProps) {
-  const tabs: TabItem[] = [
-    { id: "home", label: "Home", icon: "⚡" },
-    { id: "workout", label: "Workout", icon: "💪" },
-    { id: "history", label: "History", icon: "📋" },
-    { id: "profile", label: "Profile", icon: "👤" },
-  ];
-  return (
-    <View style={styles.tabBar}>
-      {tabs.map((tab) => {
-        const isActive = activeTab === tab.id;
-        return (
-          <Pressable
-            key={tab.id}
-            style={styles.tabItem}
-            onPress={() => onTabPress(tab.id)}
-          >
-            <View
-              style={[styles.tabIconWrap, isActive && styles.tabIconActive]}
-            >
-              <Text style={[styles.tabIcon, isActive && styles.tabIconBig]}>
-                {tab.icon}
-              </Text>
-              {isActive && <View style={styles.tabActiveDot} />}
-            </View>
-            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-              {tab.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 
@@ -395,9 +341,6 @@ function ActivityItem({ item }: ActivityItemProps) {
 // ─── Dashboard Screen ─────────────────────────────────────────────────────────
 export default function HomeScreen() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<string>("home");
-
-  // Module-level flag means this stays false after first visit ✅
   const [showWelcome, setShowWelcome] = useState<boolean>(!welcomeHasPlayed);
 
   const handleWelcomeFinish = (): void => {
@@ -441,14 +384,6 @@ export default function HomeScreen() {
     }, 150);
   }, [headerOpacity, headerY, contentOpacity, contentY]);
 
-  const handleTabPress = (tabId: string): void => {
-    if (tabId === "home") return;
-    setActiveTab(tabId);
-    if (tabId === "workout") router.navigate("/(tabs)/workout");
-    if (tabId === "history") router.navigate("/(tabs)/history");
-    if (tabId === "profile") router.navigate("/(tabs)/profile");
-  };
-
   return (
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
@@ -456,39 +391,35 @@ export default function HomeScreen() {
       <View style={styles.blobBottom} />
       <View style={styles.blobAccent} />
 
-      {/* ── Welcome Lottie Overlay ── */}
       <WelcomeAnimation visible={showWelcome} onFinish={handleWelcomeFinish} />
 
-      {/* ── Header ── */}
-      <Animated.View
-        style={[
-          styles.header,
-          { opacity: headerOpacity, transform: [{ translateY: headerY }] },
-        ]}
-      >
-        <View style={styles.headerLeft}>
-          <View style={styles.badge}>
-            <View style={styles.badgePill}>
-              <Text style={styles.badgePillText}>FOR</Text>
-            </View>
-            <Text style={styles.badgeLabel}>YOUR FITNESS</Text>
-          </View>
-          <Text style={styles.greeting}>Good morning,</Text>
-          <Text style={styles.userName}>Kim Heng 👋</Text>
-        </View>
-        <Pressable style={styles.avatarBtn}>
-          <Text style={styles.avatarInitial}>K</Text>
-          <View style={styles.avatarOnline} />
-        </Pressable>
-      </Animated.View>
-
-      {/* ── Scrollable Content ── */}
       <Animated.ScrollView
         style={{ flex: 1, opacity: contentOpacity }}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Today's Goal Banner */}
+        <Animated.View
+          style={[
+            styles.header,
+            { opacity: headerOpacity, transform: [{ translateY: headerY }] },
+          ]}
+        >
+          <View style={styles.headerLeft}>
+            <View style={styles.badge}>
+              <View style={styles.badgePill}>
+                <Text style={styles.badgePillText}>FOR</Text>
+              </View>
+              <Text style={styles.badgeLabel}>YOUR FITNESS</Text>
+            </View>
+            <Text style={styles.greeting}>Good morning,</Text>
+            <Text style={styles.userName}>Kim Heng 👋</Text>
+          </View>
+          <Pressable style={styles.avatarBtn}>
+            <Text style={styles.avatarInitial}>K</Text>
+            <View style={styles.avatarOnline} />
+          </Pressable>
+        </Animated.View>
+
         <View style={styles.goalBanner}>
           <View style={styles.goalBannerLeft}>
             <Text style={styles.goalBannerLabel}>TODAY&apos;S GOAL</Text>
@@ -502,7 +433,6 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        {/* Quick Start */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>QUICK START</Text>
           <View style={styles.quickStartRow}>
@@ -571,7 +501,6 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Monthly Stats */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>THIS MONTH</Text>
           <View style={styles.statsGrid}>
@@ -581,7 +510,6 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Favourite Templates */}
         <View style={styles.section}>
           <View style={styles.sectionRow}>
             <Text style={styles.sectionTitle}>FAVOURITES</Text>
@@ -604,7 +532,6 @@ export default function HomeScreen() {
           </ScrollView>
         </View>
 
-        {/* Recent Activity */}
         <View style={[styles.section, styles.sectionLast]}>
           <View style={styles.sectionRow}>
             <Text style={styles.sectionTitle}>RECENT ACTIVITY</Text>
@@ -624,8 +551,6 @@ export default function HomeScreen() {
           </View>
         </View>
       </Animated.ScrollView>
-
-      <TabBar activeTab={activeTab} onTabPress={handleTabPress} />
     </View>
   );
 }
@@ -645,7 +570,7 @@ const welcomeStyles = StyleSheet.create({
   splashTitle: {
     fontSize: 76,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     letterSpacing: 3,
     lineHeight: 80,
   },
@@ -678,19 +603,19 @@ const welcomeStyles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgePillText: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "800",
     fontSize: 11,
     letterSpacing: 1,
   },
   badgeLabel: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "700",
     fontSize: 13,
     letterSpacing: 3,
   },
   title: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 28,
     fontWeight: "900",
     letterSpacing: 0.3,
@@ -757,13 +682,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgePillText: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "800",
     fontSize: 11,
     letterSpacing: 1,
   },
   badgeLabel: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "700",
     fontSize: 13,
     letterSpacing: 3,
@@ -777,7 +702,7 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 28,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     letterSpacing: 0.3,
   },
   avatarBtn: {
@@ -806,7 +731,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.background,
   },
-  scrollContent: { paddingBottom: 20 },
+  scrollContent: { paddingBottom: 110 },
   goalBanner: {
     marginHorizontal: 24,
     marginBottom: 28,
@@ -904,7 +829,7 @@ const styles = StyleSheet.create({
     fontWeight: "300",
     marginBottom: 8,
   },
-  quickStartIconAlt: { color: Colors.textPrimary },
+  quickStartIconAlt: { color: Colors.text },
   quickStartLabel: {
     color: "#fff",
     fontSize: 12,
@@ -932,7 +857,7 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 30,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     lineHeight: 34,
   },
   statValueHighlighted: { color: Colors.primary },
@@ -963,7 +888,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: Colors.elevatedSurface,
+    backgroundColor: Colors.surfaceElevated,
     alignItems: "center",
     justifyContent: "center",
     marginHorizontal: 14,
@@ -971,7 +896,7 @@ const styles = StyleSheet.create({
   },
   templateEmoji: { fontSize: 24 },
   templateName: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 14,
     fontWeight: "800",
     marginBottom: 3,
@@ -1024,7 +949,7 @@ const styles = StyleSheet.create({
   activityEmoji: { fontSize: 22 },
   activityInfo: { flex: 1 },
   activityName: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 15,
     fontWeight: "700",
     marginBottom: 4,
@@ -1044,45 +969,10 @@ const styles = StyleSheet.create({
   activityStats: { alignItems: "flex-end", gap: 4 },
   activityVolume: { fontSize: 13, fontWeight: "800" },
   activitySetsBadge: {
-    backgroundColor: Colors.elevatedSurface,
+    backgroundColor: Colors.surfaceElevated,
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
   activitySets: { color: Colors.textTertiary, fontSize: 11, fontWeight: "600" },
-  tabBar: {
-    flexDirection: "row",
-    backgroundColor: Colors.elevatedSurface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    paddingBottom: Platform.OS === "ios" ? 24 : 14,
-    paddingTop: 10,
-    paddingHorizontal: 8,
-  },
-  tabItem: { flex: 1, alignItems: "center", gap: 3 },
-  tabIconWrap: {
-    width: 44,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tabIconActive: { backgroundColor: Colors.primary + "28" },
-  tabIcon: { fontSize: 18 },
-  tabIconBig: { fontSize: 20 },
-  tabActiveDot: {
-    position: "absolute",
-    bottom: 1,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.primary,
-  },
-  tabLabel: {
-    color: Colors.textTertiary,
-    fontSize: 10,
-    fontWeight: "600",
-    letterSpacing: 0.3,
-  },
-  tabLabelActive: { color: Colors.primary, fontWeight: "800" },
 });

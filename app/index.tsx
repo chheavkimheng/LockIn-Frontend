@@ -1,15 +1,15 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-    Animated,
-    Dimensions,
-    ImageBackground,
-    Pressable,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Animated,
+  Dimensions,
+  ImageBackground,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { Colors } from "../constants/theme";
 import { getToken } from "../services/storage";
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   splashTitle: {
     fontSize: 76,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     letterSpacing: 3,
     lineHeight: 80,
   },
@@ -249,13 +249,13 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   badgePillText: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "800",
     fontSize: 14,
     letterSpacing: 1,
   },
   badgeLabel: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "700",
     fontSize: 18,
     letterSpacing: 3,
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 66,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     lineHeight: 70,
   },
   statLabel: {
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
   ratingNumber: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 22,
     fontWeight: "700",
   },
@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   startBtnText: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 17,
     fontWeight: "800",
     letterSpacing: 4,

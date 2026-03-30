@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
   Animated,
@@ -32,17 +31,6 @@ interface Template {
   color: string;
   duration: string;
   favorite: boolean;
-}
-
-interface TabItem {
-  id: string;
-  label: string;
-  icon: string;
-}
-
-interface TabBarProps {
-  activeTab: string;
-  onTabPress: (tabId: string) => void;
 }
 
 interface ExerciseRowProps {
@@ -371,42 +359,6 @@ const TEMPLATES: Template[] = [
   },
 ];
 
-// ─── Tab Bar (same as home) ───────────────────────────────────────────────────
-function TabBar({ activeTab, onTabPress }: TabBarProps) {
-  const tabs: TabItem[] = [
-    { id: "home", label: "Home", icon: "⚡" },
-    { id: "workout", label: "Workout", icon: "💪" },
-    { id: "history", label: "History", icon: "📋" },
-    { id: "profile", label: "Profile", icon: "👤" },
-  ];
-  return (
-    <View style={styles.tabBar}>
-      {tabs.map((tab) => {
-        const isActive = activeTab === tab.id;
-        return (
-          <Pressable
-            key={tab.id}
-            style={styles.tabItem}
-            onPress={() => onTabPress(tab.id)}
-          >
-            <View
-              style={[styles.tabIconWrap, isActive && styles.tabIconActive]}
-            >
-              <Text style={[styles.tabIcon, isActive && styles.tabIconBig]}>
-                {tab.icon}
-              </Text>
-              {isActive && <View style={styles.tabActiveDot} />}
-            </View>
-            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
-              {tab.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 // ─── Exercise Row ─────────────────────────────────────────────────────────────
 function ExerciseRow({ item, onPress }: ExerciseRowProps) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -550,7 +502,12 @@ function TemplateCard({ item, onPress, onDelete }: TemplateCardProps) {
 }
 
 // ─── Create Exercise Modal ────────────────────────────────────────────────────
-function CreateExerciseSheet({ visible, onClose, onSave, existingNames }: CreateExerciseSheetProps) {
+function CreateExerciseSheet({
+  visible,
+  onClose,
+  onSave,
+  existingNames,
+}: CreateExerciseSheetProps) {
   const slideY = useRef(new Animated.Value(400)).current;
   const [name, setName] = useState<string>("");
   const [muscle, setMuscle] = useState<string>("Chest");
@@ -593,7 +550,14 @@ function CreateExerciseSheet({ visible, onClose, onSave, existingNames }: Create
 
   if (!visible) return null;
 
-  const muscles: string[] = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"];
+  const muscles: string[] = [
+    "Chest",
+    "Back",
+    "Legs",
+    "Shoulders",
+    "Arms",
+    "Core",
+  ];
   const categories: string[] = ["Compound", "Accessory"];
 
   return (
@@ -682,9 +646,9 @@ function CreateExerciseSheet({ visible, onClose, onSave, existingNames }: Create
 
 // ─── Workout Screen ───────────────────────────────────────────────────────────
 export default function WorkoutScreen() {
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState<string>("workout");
-  const [activeSegment, setActiveSegment] = useState<"templates" | "exercises">("templates");
+  const [activeSegment, setActiveSegment] = useState<"templates" | "exercises">(
+    "templates",
+  );
   const [selectedMuscle, setSelectedMuscle] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [exercises, setExercises] = useState<Exercise[]>(EXERCISES);
@@ -716,15 +680,11 @@ export default function WorkoutScreen() {
     }, 150);
   }, [headerOpacity, headerY, contentOpacity]);
 
-  const handleTabPress = (tabId: string): void => {
-    if (tabId === "workout") return;
-    setActiveTab(tabId);
-    if (tabId === "home") router.navigate("/(tabs)/home");
-    if (tabId === "history") router.navigate("/(tabs)/history");
-    if (tabId === "profile") router.navigate("/(tabs)/profile");
-  };
-
-  const handleCreateExercise = ({ name, muscle, category }: NewExerciseData): void => {
+  const handleCreateExercise = ({
+    name,
+    muscle,
+    category,
+  }: NewExerciseData): void => {
     const icons: Record<string, string> = {
       Chest: "💪",
       Back: "🏋️",
@@ -765,11 +725,14 @@ export default function WorkoutScreen() {
   });
 
   // Group exercises by muscle
-  const groupedExercises = filteredExercises.reduce<Record<string, Exercise[]>>((acc, ex) => {
-    if (!acc[ex.muscle]) acc[ex.muscle] = [];
-    acc[ex.muscle].push(ex);
-    return acc;
-  }, {});
+  const groupedExercises = filteredExercises.reduce<Record<string, Exercise[]>>(
+    (acc, ex) => {
+      if (!acc[ex.muscle]) acc[ex.muscle] = [];
+      acc[ex.muscle].push(ex);
+      return acc;
+    },
+    {},
+  );
 
   const favoriteTemplates = TEMPLATES.filter((t) => t.favorite);
   const otherTemplates = TEMPLATES.filter((t) => !t.favorite);
@@ -1055,8 +1018,6 @@ export default function WorkoutScreen() {
         </ScrollView>
       )}
 
-      <TabBar activeTab={activeTab} onTabPress={handleTabPress} />
-
       {/* ── Create Exercise Sheet ── */}
       <CreateExerciseSheet
         visible={showCreateSheet}
@@ -1114,13 +1075,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgePillText: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "800",
     fontSize: 11,
     letterSpacing: 1,
   },
   badgeLabel: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontWeight: "700",
     fontSize: 13,
     letterSpacing: 3,
@@ -1128,7 +1089,7 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 36,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     letterSpacing: 0.3,
     marginBottom: 2,
   },
@@ -1176,7 +1137,7 @@ const styles = StyleSheet.create({
   },
   segmentBtnActive: { backgroundColor: Colors.primary },
   segmentText: { color: Colors.textTertiary, fontSize: 13, fontWeight: "700" },
-  segmentTextActive: { color: Colors.textPrimary, fontWeight: "800" },
+  segmentTextActive: { color: Colors.text, fontWeight: "800" },
 
   // Scroll
   scrollContent: { paddingHorizontal: 24, paddingBottom: 24 },
@@ -1207,7 +1168,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   quickStripIcon: { fontSize: 20, color: "#fff", fontWeight: "300" },
-  quickStripIconAlt: { color: Colors.textPrimary },
+  quickStripIconAlt: { color: Colors.text },
   quickStripLabel: {
     color: "#fff",
     fontSize: 12,
@@ -1278,7 +1239,7 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 3,
   },
-  templateName: { color: Colors.textPrimary, fontSize: 15, fontWeight: "800" },
+  templateName: { color: Colors.text, fontSize: 15, fontWeight: "800" },
   favoriteIcon: { fontSize: 12 },
   templateMeta: {
     color: Colors.textTertiary,
@@ -1326,7 +1287,7 @@ const styles = StyleSheet.create({
   searchIcon: { fontSize: 15 },
   searchInput: {
     flex: 1,
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 15,
     fontWeight: "500",
   },
@@ -1357,7 +1318,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
-  filterPillTextActive: { color: Colors.textPrimary },
+  filterPillTextActive: { color: Colors.text },
 
   // Exercise rows
   exerciseGroup: { marginBottom: 24 },
@@ -1403,7 +1364,7 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 2,
   },
-  exerciseName: { color: Colors.textPrimary, fontSize: 14, fontWeight: "700" },
+  exerciseName: { color: Colors.text, fontSize: 14, fontWeight: "700" },
   customBadge: {
     backgroundColor: Colors.primary + "25",
     borderRadius: 6,
@@ -1423,7 +1384,7 @@ const styles = StyleSheet.create({
   },
   categoryBadge: { borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
   categoryCompound: { backgroundColor: Colors.primary + "20" },
-  categoryAccessory: { backgroundColor: Colors.elevatedSurface },
+  categoryAccessory: { backgroundColor: Colors.surfaceElevated },
   categoryText: { fontSize: 10, fontWeight: "700", letterSpacing: 0.5 },
   categoryTextCompound: { color: Colors.primary },
   categoryTextAccessory: { color: Colors.textTertiary },
@@ -1432,7 +1393,7 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: "center", paddingVertical: 60 },
   emptyIcon: { fontSize: 40, marginBottom: 12 },
   emptyTitle: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 18,
     fontWeight: "800",
     marginBottom: 6,
@@ -1487,7 +1448,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.6)",
   },
   sheet: {
-    backgroundColor: Colors.elevatedSurface,
+    backgroundColor: Colors.surfaceElevated,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 24,
@@ -1505,7 +1466,7 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 22,
     fontWeight: "900",
-    color: Colors.textPrimary,
+    color: Colors.text,
     marginBottom: 24,
   },
   sheetLabel: {
@@ -1526,7 +1487,7 @@ const styles = StyleSheet.create({
   },
   sheetInputError: { borderColor: "#FF5A5A", backgroundColor: "#FF5A5A10" },
   sheetInputText: {
-    color: Colors.textPrimary,
+    color: Colors.text,
     fontSize: 15,
     fontWeight: "500",
   },
@@ -1554,7 +1515,7 @@ const styles = StyleSheet.create({
   },
   pillActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   pillText: { color: Colors.textTertiary, fontSize: 13, fontWeight: "700" },
-  pillTextActive: { color: Colors.textPrimary },
+  pillTextActive: { color: Colors.text },
   categoryToggleRow: { flexDirection: "row", gap: 12, marginBottom: 4 },
   categoryToggle: {
     flex: 1,
@@ -1574,7 +1535,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
   },
-  categoryToggleTextActive: { color: Colors.textPrimary, fontWeight: "800" },
+  categoryToggleTextActive: { color: Colors.text, fontWeight: "800" },
   sheetBtnRow: { flexDirection: "row", gap: 12, marginTop: 28 },
   sheetCancelBtn: {
     flex: 1,
@@ -1612,7 +1573,7 @@ const styles = StyleSheet.create({
   // Tab Bar
   tabBar: {
     flexDirection: "row",
-    backgroundColor: Colors.elevatedSurface,
+    backgroundColor: Colors.surfaceElevated,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     paddingBottom: Platform.OS === "ios" ? 24 : 14,
