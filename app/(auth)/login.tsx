@@ -19,7 +19,7 @@ import { login } from "../../services/auth";
 
 Dimensions.get("window");
 
-// ─── Validation helpers (unchanged) ─────────────────────────────────────────
+// ─── Validation helpers ───────────────────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function validateEmail(value: string): string | null {
@@ -112,7 +112,8 @@ export default function LoginScreen() {
 
     try {
       await login(email, password);
-      router.replace("/(tabs)/home");
+      // ── Redirect to onboarding welcome screen ──
+      router.replace("/onboarding/welcome");
     } catch (error: any) {
       console.error(error);
       alert(error.message || "Login failed");
@@ -133,7 +134,7 @@ export default function LoginScreen() {
         style={styles.inner}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        {/* Back button – changed */}
+        {/* Back button */}
         <Pressable
           style={styles.backBtn}
           onPress={() => router.replace("/")}
@@ -346,7 +347,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  backArrow: { color: Colors.text, fontSize: 20, lineHeight: 22 },
   header: { marginBottom: 36 },
   badge: {
     flexDirection: "row",

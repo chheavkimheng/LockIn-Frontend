@@ -17,7 +17,7 @@ import {
 import { Colors } from "../../constants/theme";
 import { register } from "../../services/auth";
 
-// ─── Validation helpers (unchanged) ──────────────────────────────────────────
+// ─── Validation helpers ───────────────────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NAME_REGEX = /^[A-Za-zÀ-ÖØ-öø-ÿ]+([\s'-][A-Za-zÀ-ÖØ-öø-ÿ]+)+$/;
 
@@ -174,7 +174,8 @@ export default function RegisterScreen() {
 
     try {
       await register(fullName, email, password);
-      router.replace("/(tabs)/home");
+      // ── Redirect to onboarding welcome screen ──
+      router.replace("/onboarding/welcome");
     } catch (error: any) {
       console.error(error);
       alert(error.message || "Registration failed");
@@ -200,7 +201,7 @@ export default function RegisterScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Back button – changed */}
+          {/* Back button */}
           <Pressable
             style={styles.backBtn}
             onPress={() => router.replace("/")}
@@ -331,14 +332,6 @@ export default function RegisterScreen() {
                   onChangeText={(v: string) => {
                     setPassword(v);
                     if (touched.password) validateField("password", v);
-                    if (touched.confirmPassword)
-                      setErrors((prev) => ({
-                        ...prev,
-                        confirmPassword: validateConfirmPassword(
-                          v,
-                          confirmPassword,
-                        ),
-                      }));
                   }}
                   secureTextEntry={!showPassword}
                   onFocus={() => setFocusedField("password")}
@@ -357,9 +350,9 @@ export default function RegisterScreen() {
                   <Text style={styles.errorText}>{errors.password}</Text>
                 </View>
               )}
-              {focusedField === "password" && !showErr("password") && (
+              {!showErr("password") && password.length > 0 && (
                 <Text style={styles.hintText}>
-                  Min 8 characters · 1 uppercase · 1 number
+                  Must be 8+ chars, 1 uppercase, 1 number
                 </Text>
               )}
             </View>
@@ -406,7 +399,7 @@ export default function RegisterScreen() {
               )}
             </View>
 
-            {/* Terms & Conditions */}
+            {/* Terms */}
             <Pressable
               style={styles.termsRow}
               onPress={() => setAgreedToTerms(!agreedToTerms)}
@@ -522,7 +515,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  backArrow: { color: Colors.text, fontSize: 20, lineHeight: 22 },
   header: { marginBottom: 36 },
   badge: {
     flexDirection: "row",
@@ -604,7 +596,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   hintText: {
-    color: Colors.text,
+    color: Colors.textTertiary,
     fontSize: 11,
     marginTop: 6,
     lineHeight: 16,
