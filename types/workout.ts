@@ -4,7 +4,7 @@ export type MuscleGroup =
   | "Legs"
   | "Shoulders"
   | "Arms"
-  | "Core";
+  | "Abs";
 export type ExerciseCategory = "Compound" | "Accessory";
 
 export interface Exercise {
@@ -12,8 +12,9 @@ export interface Exercise {
   name: string;
   muscle: MuscleGroup;
   category: ExerciseCategory;
-  color: string;
+  color: string; // equals the category card color — icon color matches card
   custom: boolean;
+  notes?: string; // user's own how-to note; also populated for custom exercises
 }
 
 export interface SetEntry {

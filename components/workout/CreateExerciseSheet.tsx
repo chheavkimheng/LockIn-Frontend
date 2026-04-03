@@ -1,20 +1,30 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Animated,
-    Keyboard,
-    PanResponder,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Animated,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { MuscleGroup } from "../../types/workout";
+
+const MUSCLES: MuscleGroup[] = [
+  "Chest",
+  "Back",
+  "Arms",
+  "Shoulders",
+  "Abs",
+  "Legs",
+];
+const CATEGORIES = ["Compound", "Accessory"] as const;
 
 interface Props {
   visible: boolean;
@@ -22,25 +32,16 @@ interface Props {
   onCreated?: () => void;
 }
 
-const MUSCLES: MuscleGroup[] = [
-  "Chest",
-  "Back",
-  "Legs",
-  "Shoulders",
-  "Arms",
-  "Core",
-];
-const CATEGORIES = ["Compound", "Accessory"] as const;
-const SHEET_HEIGHT = 520;
-
 export default function CreateExerciseSheet({
   visible,
   onClose,
   onCreated,
 }: Props) {
   const { addCustomExercise, exercises } = useWorkoutStore();
-  const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
-  const bgOpacity = useRef(new Animated.Value(0)).current;
+
+  // ── Animation: scale + fade from centre ──────────────────────────────────
+  const scaleAnim = useRef(new Animated.Value(0.85)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(false);
 
   const [name, setName] = useState("");
@@ -48,74 +49,62 @@ export default function CreateExerciseSheet({
   const [category, setCategory] = useState<"Compound" | "Accessory">(
     "Compound",
   );
+  const [notes, setNotes] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
 
-  const dismiss = () => {
-    Keyboard.dismiss();
+  const show = () => {
+    setMounted(true);
+    scaleAnim.setValue(0.85);
+    opacityAnim.setValue(0);
     Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: SHEET_HEIGHT,
-        duration: 280,
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        friction: 8,
+        tension: 60,
         useNativeDriver: true,
       }),
-      Animated.timing(bgOpacity, {
+      Animated.timing(opacityAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const hide = (cb?: () => void) => {
+    Keyboard.dismiss();
+    Animated.parallel([
+      Animated.timing(scaleAnim, {
+        toValue: 0.88,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
         toValue: 0,
-        duration: 280,
+        duration: 180,
         useNativeDriver: true,
       }),
     ]).start(() => {
       setMounted(false);
+      resetForm();
+      cb?.();
       onClose();
     });
   };
 
-  useEffect(() => {
-    if (visible) {
-      setName("");
-      setNameError(null);
-      setMuscle("Chest");
-      setCategory("Compound");
-      setMounted(true);
-      translateY.setValue(SHEET_HEIGHT);
-      Animated.parallel([
-        Animated.spring(translateY, {
-          toValue: 0,
-          friction: 9,
-          tension: 50,
-          useNativeDriver: true,
-        }),
-        Animated.timing(bgOpacity, {
-          toValue: 1,
-          duration: 250,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else if (mounted) {
-      dismiss();
-    }
-  }, [visible]);
+  const resetForm = () => {
+    setName("");
+    setNotes("");
+    setNameError(null);
+    setMuscle("Chest");
+    setCategory("Compound");
+  };
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, g) =>
-        g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_, g) => {
-        if (g.dy > 0) translateY.setValue(g.dy);
-      },
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > 100 || g.vy > 0.6) {
-          dismiss();
-        } else {
-          Animated.spring(translateY, {
-            toValue: 0,
-            friction: 8,
-            useNativeDriver: true,
-          }).start();
-        }
-      },
-    }),
-  ).current;
+  useEffect(() => {
+    if (visible) show();
+    else if (mounted) hide();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   const handleSave = () => {
     const trimmed = name.trim();
@@ -131,170 +120,199 @@ export default function CreateExerciseSheet({
       setNameError("An exercise with this name already exists.");
       return;
     }
-    addCustomExercise({ name: trimmed, muscle, category });
+    addCustomExercise({
+      name: trimmed,
+      muscle,
+      category,
+      notes: notes.trim() || undefined,
+    });
     onCreated?.();
-    dismiss();
+    hide();
   };
 
   if (!mounted && !visible) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {/* Backdrop */}
-      <Animated.View style={[styles.backdrop, { opacity: bgOpacity }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
-      </Animated.View>
+    // Full-screen backdrop — tap outside to dismiss
+    <Animated.View style={[styles.overlay, { opacity: opacityAnim }]}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => hide()} />
 
-      {/* Sheet */}
-      <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
-        {/* Drag handle */}
-        <View style={styles.handleWrap} {...panResponder.panHandlers}>
-          <View style={styles.handle} />
-        </View>
-
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.title}>New Exercise</Text>
-          <Pressable onPress={dismiss} style={styles.closeBtn}>
-            <Ionicons name="close" size={20} color={Colors.textSecondary} />
-          </Pressable>
-        </View>
-
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
+      {/* KeyboardAvoidingView shifts the centred card up when keyboard appears */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.kav}
+        keyboardVerticalOffset={0}
+      >
+        {/* Centred popup card — scales in from centre */}
+        <Animated.View
+          style={[styles.card, { transform: [{ scale: scaleAnim }] }]}
         >
-          {/* Name */}
-          <Text style={styles.fieldLabel}>EXERCISE NAME</Text>
-          <View
-            style={[styles.inputWrap, nameError ? styles.inputWrapErr : null]}
-          >
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Cable Lateral Raise"
-              placeholderTextColor={Colors.textTertiary}
-              value={name}
-              onChangeText={(v) => {
-                setName(v);
-                if (nameError) setNameError(null);
-              }}
-              maxLength={100}
-              selectionColor={Colors.primary}
-              autoFocus={visible}
-            />
-          </View>
-          <View style={styles.inputMeta}>
-            {nameError ? (
-              <Text style={styles.errorText}>
-                <Ionicons name="alert-circle-outline" size={12} /> {nameError}
-              </Text>
-            ) : (
-              <View />
-            )}
-            <Text style={styles.charCount}>{name.length}/100</Text>
+          {/* Header — title only; no redundant × button (dismiss = tap outside or Cancel) */}
+          <View style={styles.header}>
+            <Text style={styles.title}>New Exercise</Text>
+            {/* Single × button — top right of card */}
+            <Pressable style={styles.closeBtn} onPress={() => hide()}>
+              <Ionicons name="close" size={20} color={Colors.textSecondary} />
+            </Pressable>
           </View>
 
-          {/* Muscle */}
-          <Text style={styles.fieldLabel}>MUSCLE GROUP</Text>
           <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.pillScroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.content}
+            bounces={false}
           >
-            {MUSCLES.map((m) => (
-              <Pressable
-                key={m}
-                style={[styles.pill, muscle === m && styles.pillActive]}
-                onPress={() => setMuscle(m)}
-              >
-                <Text
-                  style={[
-                    styles.pillText,
-                    muscle === m && styles.pillTextActive,
-                  ]}
+            {/* Exercise name */}
+            <Text style={styles.fieldLabel}>EXERCISE NAME</Text>
+            <View
+              style={[styles.inputWrap, nameError ? styles.inputWrapErr : null]}
+            >
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Cable Lateral Raise"
+                placeholderTextColor={Colors.textTertiary}
+                value={name}
+                onChangeText={(v) => {
+                  setName(v);
+                  if (nameError) setNameError(null);
+                }}
+                maxLength={100}
+                selectionColor={Colors.primary}
+                returnKeyType="done"
+                autoFocus={visible}
+              />
+            </View>
+            <View style={styles.inputMeta}>
+              {nameError ? (
+                <Text style={styles.errorText}>{nameError}</Text>
+              ) : (
+                <View />
+              )}
+              <Text style={styles.charCount}>{name.length}/100</Text>
+            </View>
+
+            {/* Muscle group */}
+            <Text style={styles.fieldLabel}>MUSCLE GROUP</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.pillScroll}
+            >
+              {MUSCLES.map((m) => (
+                <Pressable
+                  key={m}
+                  style={[styles.pill, muscle === m && styles.pillActive]}
+                  onPress={() => setMuscle(m)}
                 >
-                  {m}
-                </Text>
+                  <Text
+                    style={[
+                      styles.pillText,
+                      muscle === m && styles.pillTextActive,
+                    ]}
+                  >
+                    {m}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {/* Type */}
+            <Text style={styles.fieldLabel}>TYPE</Text>
+            <View style={styles.catRow}>
+              {CATEGORIES.map((c) => (
+                <Pressable
+                  key={c}
+                  style={[styles.catBtn, category === c && styles.catBtnActive]}
+                  onPress={() => setCategory(c)}
+                >
+                  <Text
+                    style={[
+                      styles.catText,
+                      category === c && styles.catTextActive,
+                    ]}
+                  >
+                    {c}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {/* Notes — text only; no image upload for custom exercises */}
+            <Text style={styles.fieldLabel}>NOTES & HOW-TO (optional)</Text>
+            <View style={styles.notesWrap}>
+              <TextInput
+                style={styles.notesInput}
+                placeholder="Add instructions, tips, or cues…"
+                placeholderTextColor={Colors.textTertiary}
+                value={notes}
+                onChangeText={setNotes}
+                multiline
+                numberOfLines={3}
+                selectionColor={Colors.primary}
+                textAlignVertical="top"
+              />
+            </View>
+
+            {/* Action buttons */}
+            <View style={styles.btnRow}>
+              <Pressable style={styles.cancelBtn} onPress={() => hide()}>
+                <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>
-            ))}
+              <Pressable style={styles.saveBtn} onPress={handleSave}>
+                <Ionicons name="checkmark" size={16} color={Colors.text} />
+                <Text style={styles.saveText}>SAVE EXERCISE</Text>
+              </Pressable>
+            </View>
           </ScrollView>
-
-          {/* Category */}
-          <Text style={styles.fieldLabel}>TYPE</Text>
-          <View style={styles.catRow}>
-            {CATEGORIES.map((c) => (
-              <Pressable
-                key={c}
-                style={[styles.catBtn, category === c && styles.catBtnActive]}
-                onPress={() => setCategory(c)}
-              >
-                <Text
-                  style={[
-                    styles.catText,
-                    category === c && styles.catTextActive,
-                  ]}
-                >
-                  {c}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          {/* Actions */}
-          <View style={styles.btnRow}>
-            <Pressable style={styles.cancelBtn} onPress={dismiss}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable style={styles.saveBtn} onPress={handleSave}>
-              <Ionicons name="checkmark" size={16} color={Colors.text} />
-              <Text style={styles.saveText}>SAVE EXERCISE</Text>
-            </Pressable>
-          </View>
-        </ScrollView>
-      </Animated.View>
-    </View>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
+  // ── Full-screen semi-transparent backdrop ─────────────────────────────────
+  overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.6)",
-  },
-  sheet: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: Colors.surfaceElevated,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingBottom: Platform.OS === "ios" ? 40 : 24,
-    minHeight: SHEET_HEIGHT,
-  },
-  handleWrap: {
+    backgroundColor: "rgba(0,0,0,0.65)",
+    zIndex: 200,
+    // Centre the card
     alignItems: "center",
-    paddingTop: 12,
-    paddingBottom: 8,
+    justifyContent: "center",
   },
-  handle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.border,
+  // KeyboardAvoidingView wraps only the card so the backdrop stays full-screen
+  kav: {
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+  },
+  // ── Centred card ──────────────────────────────────────────────────────────
+  card: {
+    width: "100%",
+    maxHeight: "100%",
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: 24, // rounded on ALL sides — not just top
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 16,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 24,
-    paddingBottom: 16,
+    paddingTop: 22,
+    paddingBottom: 4,
   },
   title: { fontSize: 20, fontWeight: "900", color: Colors.text },
   closeBtn: { padding: 4 },
 
-  content: { paddingHorizontal: 24, paddingBottom: 8 },
+  content: { paddingHorizontal: 24, paddingBottom: 24 },
+
   fieldLabel: {
     color: Colors.textTertiary,
     fontSize: 10,
@@ -309,7 +327,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.border,
     paddingHorizontal: 16,
-    paddingVertical: Platform.OS === "ios" ? 14 : 9,
+    paddingVertical: Platform.OS === "ios" ? 13 : 9,
   },
   inputWrapErr: { borderColor: "#FF6B6B", backgroundColor: "#FF6B6B10" },
   input: { color: Colors.text, fontSize: 15, fontWeight: "500" },
@@ -352,10 +370,21 @@ const styles = StyleSheet.create({
   catText: { color: Colors.textTertiary, fontSize: 13, fontWeight: "700" },
   catTextActive: { color: Colors.text, fontWeight: "800" },
 
-  btnRow: { flexDirection: "row", gap: 12, marginTop: 28 },
+  notesWrap: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 80,
+  },
+  notesInput: { color: Colors.text, fontSize: 14, lineHeight: 20 },
+
+  btnRow: { flexDirection: "row", gap: 12, marginTop: 24 },
   cancelBtn: {
     flex: 1,
-    paddingVertical: 16,
+    paddingVertical: 15,
     borderRadius: 14,
     backgroundColor: Colors.surface,
     borderWidth: 1.5,
@@ -365,7 +394,7 @@ const styles = StyleSheet.create({
   cancelText: { color: Colors.textSecondary, fontSize: 14, fontWeight: "700" },
   saveBtn: {
     flex: 2,
-    paddingVertical: 16,
+    paddingVertical: 15,
     borderRadius: 14,
     backgroundColor: Colors.primary,
     flexDirection: "row",
@@ -374,7 +403,7 @@ const styles = StyleSheet.create({
     gap: 8,
     shadowColor: Colors.primary,
     shadowOpacity: 0.45,
-    shadowRadius: 12,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },

@@ -1,20 +1,32 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-    Animated,
-    PanResponder,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Animated,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
-import { MUSCLE_GROUPS, MUSCLE_ICONS } from "../../constants/workoutData";
-import { useWorkoutStore } from "../../store/workoutStore";
 import { Exercise } from "../../types/workout";
+// ─── Use a granular selector so the sheet only re-renders when exercises change.
+//     Provide a safe fallback [] so the component never receives undefined. ────
+import { useWorkoutStore } from "../../store/workoutStore";
+
+const MUSCLE_GROUPS = [
+  "All",
+  "Chest",
+  "Back",
+  "Arms",
+  "Shoulders",
+  "Abs",
+  "Legs",
+];
+const SHEET_HEIGHT = 600;
 
 interface Props {
   visible: boolean;
@@ -22,22 +34,42 @@ interface Props {
   onAdd?: (exerciseId: string) => void;
 }
 
-const SHEET_HEIGHT = 600;
-
 export default function ExercisePickerSheet({
   visible,
   onClose,
   onAdd,
 }: Props) {
-  const { exercises, addExerciseToSession } = useWorkoutStore();
+  // ── Safe selector — fallback to [] if store not yet hydrated ──────────────
+  const exercises = useWorkoutStore((s) => s.exercises ?? []);
+  const addExerciseToSession = useWorkoutStore((s) => s.addExerciseToSession);
+
   const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
   const bgOpacity = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(false);
   const [search, setSearch] = useState("");
-  const [selectedMuscle, setSelectedMuscle] = useState("All");
+  const [muscle, setMuscle] = useState("All");
+  // Tracks which exercise IDs have been added in this session of the picker
   const [added, setAdded] = useState<Set<string>>(new Set());
 
-  const dismiss = () => {
+  // ── Show / hide animation ─────────────────────────────────────────────────
+  const animateIn = () => {
+    translateY.setValue(SHEET_HEIGHT);
+    Animated.parallel([
+      Animated.spring(translateY, {
+        toValue: 0,
+        friction: 9,
+        tension: 50,
+        useNativeDriver: true,
+      }),
+      Animated.timing(bgOpacity, {
+        toValue: 1,
+        duration: 250,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const animateOut = (cb?: () => void) => {
     Animated.parallel([
       Animated.timing(translateY, {
         toValue: SHEET_HEIGHT,
@@ -52,8 +84,9 @@ export default function ExercisePickerSheet({
     ]).start(() => {
       setMounted(false);
       setSearch("");
-      setSelectedMuscle("All");
+      setMuscle("All");
       setAdded(new Set());
+      cb?.();
       onClose();
     });
   };
@@ -61,26 +94,15 @@ export default function ExercisePickerSheet({
   useEffect(() => {
     if (visible) {
       setMounted(true);
-      translateY.setValue(SHEET_HEIGHT);
-      Animated.parallel([
-        Animated.spring(translateY, {
-          toValue: 0,
-          friction: 9,
-          tension: 50,
-          useNativeDriver: true,
-        }),
-        Animated.timing(bgOpacity, {
-          toValue: 1,
-          duration: 250,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      animateIn();
     } else if (mounted) {
-      dismiss();
+      animateOut();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const panResponder = useRef(
+  // ── Swipe-down gesture on handle ──────────────────────────────────────────
+  const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, g) =>
@@ -89,7 +111,7 @@ export default function ExercisePickerSheet({
         if (g.dy > 0) translateY.setValue(g.dy);
       },
       onPanResponderRelease: (_, g) => {
-        if (g.dy > 100 || g.vy > 0.6) dismiss();
+        if (g.dy > 100 || g.vy > 0.6) animateOut();
         else
           Animated.spring(translateY, {
             toValue: 0,
@@ -100,18 +122,17 @@ export default function ExercisePickerSheet({
     }),
   ).current;
 
-  const filtered = useMemo(
-    () =>
-      exercises.filter((ex) => {
-        const matchMuscle =
-          selectedMuscle === "All" || ex.muscle === selectedMuscle;
-        const matchSearch = ex.name
-          .toLowerCase()
-          .includes(search.toLowerCase());
-        return matchMuscle && matchSearch;
-      }),
-    [exercises, selectedMuscle, search],
-  );
+  // ── Filter ────────────────────────────────────────────────────────────────
+  // Guard: exercises is guaranteed non-undefined because of the ?? [] fallback above,
+  // but we still guard .filter with Array.isArray for extra safety.
+  const filtered = useMemo(() => {
+    if (!Array.isArray(exercises)) return [];
+    return exercises.filter((ex) => {
+      const matchMuscle = muscle === "All" || ex.muscle === muscle;
+      const matchSearch = ex.name.toLowerCase().includes(search.toLowerCase());
+      return matchMuscle && matchSearch;
+    });
+  }, [exercises, muscle, search]);
 
   const handleAdd = (exercise: Exercise) => {
     addExerciseToSession(exercise.id);
@@ -123,20 +144,25 @@ export default function ExercisePickerSheet({
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {/* Backdrop */}
       <Animated.View style={[styles.backdrop, { opacity: bgOpacity }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => animateOut()}
+        />
       </Animated.View>
 
+      {/* Sheet */}
       <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
-        {/* Handle */}
-        <View style={styles.handleWrap} {...panResponder.panHandlers}>
+        {/* Drag handle */}
+        <View style={styles.handleWrap} {...pan.panHandlers}>
           <View style={styles.handle} />
         </View>
 
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Add Exercise</Text>
-          <Pressable onPress={dismiss} style={styles.closeBtn}>
+          <Pressable onPress={() => animateOut()} style={styles.closeBtn}>
             <Ionicons name="close" size={20} color={Colors.textSecondary} />
           </Pressable>
         </View>
@@ -169,7 +195,7 @@ export default function ExercisePickerSheet({
           </View>
         </View>
 
-        {/* Muscle filter */}
+        {/* Muscle filter pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -181,14 +207,14 @@ export default function ExercisePickerSheet({
               key={m}
               style={[
                 styles.filterPill,
-                selectedMuscle === m && styles.filterPillActive,
+                muscle === m && styles.filterPillActive,
               ]}
-              onPress={() => setSelectedMuscle(m)}
+              onPress={() => setMuscle(m)}
             >
               <Text
                 style={[
                   styles.filterText,
-                  selectedMuscle === m && styles.filterTextActive,
+                  muscle === m && styles.filterTextActive,
                 ]}
               >
                 {m}
@@ -215,7 +241,7 @@ export default function ExercisePickerSheet({
           ) : (
             filtered.map((ex, idx) => {
               const isAdded = added.has(ex.id);
-              const iconName = MUSCLE_ICONS[ex.muscle] ?? "barbell";
+              const isCompound = ex.category === "Compound";
               return (
                 <React.Fragment key={ex.id}>
                   {idx > 0 && <View style={styles.divider} />}
@@ -223,23 +249,44 @@ export default function ExercisePickerSheet({
                     style={styles.exRow}
                     onPress={() => !isAdded && handleAdd(ex)}
                   >
+                    {/* Icon color matches the category card color */}
                     <View
                       style={[
                         styles.iconCircle,
-                        { backgroundColor: ex.color + "20" },
+                        { backgroundColor: ex.color + "22" },
                       ]}
                     >
-                      <MaterialCommunityIcons
-                        name={iconName as any}
+                      <Ionicons
+                        name="barbell-outline"
                         size={18}
                         color={ex.color}
                       />
                     </View>
                     <View style={styles.exInfo}>
                       <Text style={styles.exName}>{ex.name}</Text>
-                      <Text style={styles.exMeta}>
-                        {ex.muscle} · {ex.category}
-                      </Text>
+                      <View style={styles.exMetaRow}>
+                        <Text style={styles.exMeta}>{ex.muscle}</Text>
+                        {/* Compound = red, Accessory = blue */}
+                        <View
+                          style={[
+                            styles.catBadge,
+                            {
+                              backgroundColor: isCompound
+                                ? "#FF525218"
+                                : "#448AFF18",
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.catText,
+                              { color: isCompound ? "#FF5252" : "#448AFF" },
+                            ]}
+                          >
+                            {ex.category}
+                          </Text>
+                        </View>
+                      </View>
                     </View>
                     <View style={[styles.addBtn, isAdded && styles.addBtnDone]}>
                       <Ionicons
@@ -292,7 +339,6 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 20, fontWeight: "900", color: Colors.text },
   closeBtn: { padding: 4 },
-
   searchWrap: { paddingHorizontal: 16, marginBottom: 8 },
   searchBox: {
     flexDirection: "row",
@@ -306,9 +352,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchInput: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: "500" },
-
   filterScroll: { maxHeight: 44 },
-  filterContent: { paddingHorizontal: 16, gap: 8, alignItems: "center" },
+  filterContent: {
+    paddingHorizontal: 16,
+    gap: 8,
+    alignItems: "center",
+    paddingVertical: 4,
+  },
   filterPill: {
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -323,7 +373,6 @@ const styles = StyleSheet.create({
   },
   filterText: { color: Colors.textTertiary, fontSize: 12, fontWeight: "700" },
   filterTextActive: { color: Colors.text },
-
   list: { flex: 1, marginTop: 8 },
   divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 16 },
   exRow: {
@@ -345,9 +394,12 @@ const styles = StyleSheet.create({
     color: Colors.text,
     fontSize: 14,
     fontWeight: "700",
-    marginBottom: 2,
+    marginBottom: 4,
   },
+  exMetaRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   exMeta: { color: Colors.textTertiary, fontSize: 12 },
+  catBadge: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
+  catText: { fontSize: 10, fontWeight: "700", letterSpacing: 0.5 },
   addBtn: {
     width: 36,
     height: 36,
@@ -362,7 +414,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary + "20",
     borderColor: Colors.primary + "40",
   },
-
   empty: { alignItems: "center", paddingVertical: 40, gap: 12 },
   emptyText: { color: Colors.textTertiary, fontSize: 14, fontWeight: "600" },
 });

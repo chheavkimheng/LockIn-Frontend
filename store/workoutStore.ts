@@ -2,18 +2,18 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
-    DEFAULT_EXERCISES,
-    DEFAULT_TEMPLATES,
-    MUSCLE_COLORS,
+  DEFAULT_EXERCISES,
+  DEFAULT_TEMPLATES,
+  MUSCLE_COLORS,
 } from "../constants/workoutData";
 import {
-    ActiveSession,
-    CompletedWorkout,
-    Exercise,
-    MuscleGroup,
-    SessionExercise,
-    SetEntry,
-    WorkoutTemplate,
+  ActiveSession,
+  CompletedWorkout,
+  Exercise,
+  MuscleGroup,
+  SessionExercise,
+  SetEntry,
+  WorkoutTemplate,
 } from "../types/workout";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -35,60 +35,50 @@ const makeSessionExercise = (exercise: Exercise): SessionExercise => ({
   notes: "",
 });
 
-const calcVolume = (exercises: SessionExercise[]): number =>
+const calcVolume = (exercises: SessionExercise[]) =>
   exercises.reduce(
-    (total, ex) =>
-      total +
+    (t, ex) =>
+      t +
       ex.sets.reduce((s, set) => {
         if (!set.logged) return s;
-        const w = parseFloat(set.weight) || 0;
-        const r = parseFloat(set.reps) || 0;
-        return s + w * r;
+        return s + (parseFloat(set.weight) || 0) * (parseFloat(set.reps) || 0);
       }, 0),
     0,
   );
 
-const calcTotalSets = (exercises: SessionExercise[]): number =>
+const calcTotalSets = (exercises: SessionExercise[]) =>
   exercises.reduce((t, ex) => t + ex.sets.filter((s) => s.logged).length, 0);
 
-// ─── Store Types ──────────────────────────────────────────────────────────────
+// ─── Store interface ──────────────────────────────────────────────────────────
 interface WorkoutStore {
-  // Library
   exercises: Exercise[];
   templates: WorkoutTemplate[];
-
-  // Session
   activeSession: ActiveSession | null;
-
-  // History
   completedWorkouts: CompletedWorkout[];
 
-  // ── Library Actions ──────────────────────────────────────────────────────
+  // Library
   addCustomExercise: (data: {
     name: string;
     muscle: MuscleGroup;
     category: "Compound" | "Accessory";
+    notes?: string; // ← supports notes for custom exercises
   }) => Exercise;
-
   deleteCustomExercise: (id: string) => void;
-
   addTemplate: (name: string, exerciseIds: string[], color: string) => void;
   deleteTemplate: (id: string) => void;
   toggleTemplateFavorite: (id: string) => void;
   updateTemplateLastUsed: (id: string) => void;
 
-  // ── Session Actions ──────────────────────────────────────────────────────
+  // Session
   startBlankSession: () => void;
   startTemplateSession: (templateId: string) => void;
   startRepeatSession: () => void;
   discardSession: () => void;
   finishSession: () => CompletedWorkout | null;
-
   addExerciseToSession: (exerciseId: string) => void;
   removeExerciseFromSession: (exIndex: number) => void;
   toggleExerciseCollapsed: (exIndex: number) => void;
   updateExerciseNotes: (exIndex: number, notes: string) => void;
-
   addSet: (exIndex: number) => void;
   deleteSet: (exIndex: number, setId: string) => void;
   updateSet: (
@@ -110,7 +100,6 @@ export const useWorkoutStore = create<WorkoutStore>()(
       activeSession: null,
       completedWorkouts: [],
 
-      // ── Library ────────────────────────────────────────────────────────
       addCustomExercise: (data) => {
         const newEx: Exercise = {
           id: `custom_${makeId()}`,
@@ -119,6 +108,7 @@ export const useWorkoutStore = create<WorkoutStore>()(
           category: data.category,
           color: MUSCLE_COLORS[data.muscle],
           custom: true,
+          notes: data.notes,
         };
         set((s) => ({ exercises: [newEx, ...s.exercises] }));
         return newEx;
@@ -157,7 +147,6 @@ export const useWorkoutStore = create<WorkoutStore>()(
           ),
         })),
 
-      // ── Session ────────────────────────────────────────────────────────
       startBlankSession: () =>
         set({
           activeSession: {
@@ -172,7 +161,7 @@ export const useWorkoutStore = create<WorkoutStore>()(
         const { templates, exercises } = get();
         const template = templates.find((t) => t.id === templateId);
         if (!template) return;
-        const sessionExercises = template.exerciseIds
+        const sessionExs = template.exerciseIds
           .map((eid) => exercises.find((e) => e.id === eid))
           .filter((e): e is Exercise => !!e)
           .map(makeSessionExercise);
@@ -182,7 +171,7 @@ export const useWorkoutStore = create<WorkoutStore>()(
             templateId,
             name: template.name,
             startedAt: Date.now(),
-            exercises: sessionExercises,
+            exercises: sessionExs,
           },
         });
         get().updateTemplateLastUsed(templateId);
@@ -192,19 +181,17 @@ export const useWorkoutStore = create<WorkoutStore>()(
         const { completedWorkouts, exercises } = get();
         if (!completedWorkouts.length) return;
         const last = completedWorkouts[completedWorkouts.length - 1];
-        const sessionExercises = last.exercises
-          .map((se) => {
-            const ex = exercises.find((e) => e.id === se.exerciseId);
-            return ex ? makeSessionExercise(ex) : null;
-          })
-          .filter((e): e is SessionExercise => !!e);
+        const sessionExs = last.exercises
+          .map((se) => exercises.find((e) => e.id === se.exerciseId))
+          .filter((e): e is Exercise => !!e)
+          .map(makeSessionExercise);
         set({
           activeSession: {
             id: makeId(),
             templateId: last.templateId,
             name: last.name,
             startedAt: Date.now(),
-            exercises: sessionExercises,
+            exercises: sessionExs,
           },
         });
       },
@@ -252,105 +239,135 @@ export const useWorkoutStore = create<WorkoutStore>()(
       removeExerciseFromSession: (exIndex) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.filter((_, i) => i !== exIndex);
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.filter((_, i) => i !== exIndex),
+          },
+        });
       },
 
       toggleExerciseCollapsed: (exIndex) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.map((ex, i) =>
-          i === exIndex ? { ...ex, collapsed: !ex.collapsed } : ex,
-        );
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.map((ex, i) =>
+              i === exIndex ? { ...ex, collapsed: !ex.collapsed } : ex,
+            ),
+          },
+        });
       },
 
       updateExerciseNotes: (exIndex, notes) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.map((ex, i) =>
-          i === exIndex ? { ...ex, notes } : ex,
-        );
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.map((ex, i) =>
+              i === exIndex ? { ...ex, notes } : ex,
+            ),
+          },
+        });
       },
 
       addSet: (exIndex) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.map((ex, i) =>
-          i === exIndex ? { ...ex, sets: [...ex.sets, makeSet()] } : ex,
-        );
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.map((ex, i) =>
+              i === exIndex ? { ...ex, sets: [...ex.sets, makeSet()] } : ex,
+            ),
+          },
+        });
       },
 
       deleteSet: (exIndex, setId) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.map((ex, i) =>
-          i === exIndex
-            ? { ...ex, sets: ex.sets.filter((s) => s.id !== setId) }
-            : ex,
-        );
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.map((ex, i) =>
+              i === exIndex
+                ? { ...ex, sets: ex.sets.filter((s) => s.id !== setId) }
+                : ex,
+            ),
+          },
+        });
       },
 
       updateSet: (exIndex, setId, field, value) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.map((ex, i) =>
-          i === exIndex
-            ? {
-                ...ex,
-                sets: ex.sets.map((s) =>
-                  s.id === setId ? { ...s, [field]: value } : s,
-                ),
-              }
-            : ex,
-        );
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.map((ex, i) =>
+              i === exIndex
+                ? {
+                    ...ex,
+                    sets: ex.sets.map((s) =>
+                      s.id === setId ? { ...s, [field]: value } : s,
+                    ),
+                  }
+                : ex,
+            ),
+          },
+        });
       },
 
       logSet: (exIndex, setId) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.map((ex, i) =>
-          i === exIndex
-            ? {
-                ...ex,
-                sets: ex.sets.map((s) =>
-                  s.id === setId
-                    ? { ...s, logged: true, loggedAt: Date.now() }
-                    : s,
-                ),
-              }
-            : ex,
-        );
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.map((ex, i) =>
+              i === exIndex
+                ? {
+                    ...ex,
+                    sets: ex.sets.map((s) =>
+                      s.id === setId
+                        ? { ...s, logged: true, loggedAt: Date.now() }
+                        : s,
+                    ),
+                  }
+                : ex,
+            ),
+          },
+        });
       },
 
       unlogSet: (exIndex, setId) => {
         const { activeSession } = get();
         if (!activeSession) return;
-        const updated = activeSession.exercises.map((ex, i) =>
-          i === exIndex
-            ? {
-                ...ex,
-                sets: ex.sets.map((s) =>
-                  s.id === setId
-                    ? { ...s, logged: false, loggedAt: undefined }
-                    : s,
-                ),
-              }
-            : ex,
-        );
-        set({ activeSession: { ...activeSession, exercises: updated } });
+        set({
+          activeSession: {
+            ...activeSession,
+            exercises: activeSession.exercises.map((ex, i) =>
+              i === exIndex
+                ? {
+                    ...ex,
+                    sets: ex.sets.map((s) =>
+                      s.id === setId
+                        ? { ...s, logged: false, loggedAt: undefined }
+                        : s,
+                    ),
+                  }
+                : ex,
+            ),
+          },
+        });
       },
     }),
     {
       name: "workout-store",
       storage: createJSONStorage(() => AsyncStorage),
-      // Only persist library and history, NOT activeSession
-      // (session is re-stored on each action so persists naturally)
     },
   ),
 );

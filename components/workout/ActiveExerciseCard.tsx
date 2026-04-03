@@ -1,15 +1,14 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef } from "react";
 import {
-    Animated,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
-import { MUSCLE_ICONS } from "../../constants/workoutData";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { SessionExercise } from "../../types/workout";
 import SetRow from "./SetRow";
@@ -47,37 +46,28 @@ export default function ActiveExerciseCard({
       friction: 9,
       useNativeDriver: false,
     }).start();
-  }, [collapsed]);
+  }, [collapsed, collapseAnim]);
 
   const contentMaxHeight = collapseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, sets.length * 68 + 120],
+    outputRange: [0, sets.length * 68 + 130],
   });
-
-  const iconName = MUSCLE_ICONS[exercise.muscle] ?? "barbell";
 
   return (
     <View style={styles.card}>
-      {/* Accent bar */}
       <View style={[styles.accentBar, { backgroundColor: exercise.color }]} />
 
       {/* Header */}
       <View style={styles.header}>
-        <Pressable
-          style={styles.iconWrap}
-          onPress={() => toggleExerciseCollapsed(exerciseIndex)}
-        >
+        <Pressable onPress={() => toggleExerciseCollapsed(exerciseIndex)}>
+          {/* Colored box with initials — no invalid icon */}
           <View
             style={[
               styles.iconCircle,
               { backgroundColor: exercise.color + "20" },
             ]}
           >
-            <MaterialCommunityIcons
-              name={iconName as any}
-              size={20}
-              color={exercise.color}
-            />
+            <Ionicons name="barbell-outline" size={20} color={exercise.color} />
           </View>
         </Pressable>
 
@@ -93,9 +83,8 @@ export default function ActiveExerciseCard({
               {loggedCount}/{sets.length} sets
             </Text>
           </View>
-          {/* Progress bar */}
           <View style={styles.progressTrack}>
-            <Animated.View
+            <View
               style={[
                 styles.progressFill,
                 {
@@ -107,7 +96,7 @@ export default function ActiveExerciseCard({
           </View>
         </Pressable>
 
-        <View style={styles.headerActions}>
+        <View style={styles.headerRight}>
           <Pressable
             style={styles.removeBtn}
             onPress={() => removeExerciseFromSession(exerciseIndex)}
@@ -131,11 +120,10 @@ export default function ActiveExerciseCard({
         </View>
       </View>
 
-      {/* Collapsible content */}
+      {/* Collapsible sets */}
       <Animated.View
         style={{ maxHeight: contentMaxHeight, overflow: "hidden" }}
       >
-        {/* Set column headers */}
         <View style={styles.setHeaders}>
           <View style={{ width: 32 }} />
           <Text
@@ -156,7 +144,6 @@ export default function ActiveExerciseCard({
           <View style={{ width: 36 }} />
         </View>
 
-        {/* Set rows */}
         {sets.map((set, idx) => (
           <React.Fragment key={set.id}>
             {idx > 0 && <View style={styles.divider} />}
@@ -176,7 +163,7 @@ export default function ActiveExerciseCard({
           </React.Fragment>
         ))}
 
-        {/* Notes input */}
+        {/* Notes */}
         <View style={styles.notesWrap}>
           <Ionicons
             name="document-text-outline"
@@ -216,13 +203,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   accentBar: { height: 3 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    gap: 10,
-  },
-  iconWrap: {},
+  header: { flexDirection: "row", alignItems: "center", padding: 14, gap: 10 },
   iconCircle: {
     width: 44,
     height: 44,
@@ -243,10 +224,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   progressFill: { height: "100%", borderRadius: 2 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 4 },
   removeBtn: { padding: 4 },
   collapseBtn: { padding: 4 },
-
   setHeaders: {
     flexDirection: "row",
     alignItems: "center",
@@ -263,7 +243,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
   },
   divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 12 },
-
   notesWrap: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -277,10 +256,8 @@ const styles = StyleSheet.create({
     flex: 1,
     color: Colors.textSecondary,
     fontSize: 13,
-    fontWeight: "400",
     lineHeight: 18,
   },
-
   addSetBtn: {
     flexDirection: "row",
     alignItems: "center",

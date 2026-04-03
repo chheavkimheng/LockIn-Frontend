@@ -51,7 +51,7 @@ export default function RestTimerModal({
         }),
       ]).start();
     }
-  }, [visible]);
+  }, [visible, defaultSeconds, timer, timer.start, bgOpacity, cardScale]);
 
   // Pulse when timer ends
   useEffect(() => {
@@ -72,14 +72,12 @@ export default function RestTimerModal({
         { iterations: 3 },
       ).start();
     }
-  }, [timer.timeRemaining, visible]);
+  }, [timer.timeRemaining, visible, pulseAnim]);
 
   if (!visible) return null;
 
   const progress =
     timer.totalTime > 0 ? timer.timeRemaining / timer.totalTime : 0;
-  const circumference = 2 * Math.PI * 56;
-  const strokeDashoffset = circumference * (1 - progress);
   const mins = Math.floor(timer.timeRemaining / 60);
   const secs = String(timer.timeRemaining % 60).padStart(2, "0");
   const isLow = timer.timeRemaining <= 10 && timer.timeRemaining > 0;
@@ -231,7 +229,6 @@ const styles = StyleSheet.create({
     top: 4,
     left: 71.5,
     borderRadius: 4,
-    // transformOrigin bottom center
     transform: [{ rotate: "0deg" }],
   },
   ringCenter: {

@@ -1,8 +1,19 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import React, { useRef } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import React, { memo, useRef } from "react";
+import {
+  Animated,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Colors } from "../../constants/theme";
 import { Exercise, WorkoutTemplate } from "../../types/workout";
+
+const TEMPLATE_IMAGES: Record<string, any> = {
+  // t1: require('../../assets/images/workout/templates/push-day.jpg'),
+};
 
 interface Props {
   template: WorkoutTemplate;
@@ -11,181 +22,156 @@ interface Props {
   onOptions: (templateId: string) => void;
 }
 
-export default function TemplateCard({
+const TemplateCard = memo(function TemplateCard({
   template,
   exercises,
   onStart,
   onOptions,
 }: Props) {
   const scale = useRef(new Animated.Value(1)).current;
+  const templateImage = TEMPLATE_IMAGES[template.id];
 
   const templateExercises = template.exerciseIds
     .map((id) => exercises.find((e) => e.id === id))
     .filter((e): e is Exercise => !!e);
 
+  // Max 2 tags to keep card compact in the grid
   const muscleSet = [...new Set(templateExercises.map((e) => e.muscle))].slice(
     0,
-    3,
+    2,
   );
 
+  const pressIn = () =>
+    Animated.spring(scale, { toValue: 0.96, useNativeDriver: true }).start();
+
+  const pressOut = () =>
+    Animated.spring(scale, {
+      toValue: 1,
+      friction: 5,
+      useNativeDriver: true,
+    }).start();
+
   return (
-    <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
+    <Animated.View
+      style={[
+        styles.card,
+        { transform: [{ scale }], borderColor: template.color + "50" },
+      ]}
+    >
+      {/* Colored top accent line */}
       <View style={[styles.accentBar, { backgroundColor: template.color }]} />
+
+      {/* Tapping anywhere on the card starts the template */}
       <Pressable
         style={styles.inner}
-        onPressIn={() =>
-          Animated.spring(scale, {
-            toValue: 0.97,
-            useNativeDriver: true,
-          }).start()
-        }
-        onPressOut={() =>
-          Animated.spring(scale, {
-            toValue: 1,
-            friction: 5,
-            useNativeDriver: true,
-          }).start()
-        }
+        onPressIn={pressIn}
+        onPressOut={pressOut}
         onPress={() => onStart(template.id)}
+        onLongPress={() => onOptions(template.id)}
+        delayLongPress={400}
       >
-        {/* Left */}
+        {/* ── Icon ── */}
         <View
-          style={[styles.iconWrap, { backgroundColor: template.color + "20" }]}
+          style={[styles.iconWrap, { backgroundColor: template.color + "22" }]}
         >
-          <MaterialCommunityIcons
-            name={"barbell" as any}
-            size={24}
-            color={template.color}
+          {templateImage ? (
+            <Image
+              source={templateImage}
+              style={styles.iconImg}
+              resizeMode="cover"
+            />
+          ) : (
+            <Text style={[styles.iconInitial, { color: template.color }]}>
+              {template.name.charAt(0).toUpperCase()}
+            </Text>
+          )}
+        </View>
+
+        {/* ── Name ── */}
+        <View style={styles.nameRow}>
+          <Text style={styles.name} numberOfLines={2}>
+            {template.name}
+          </Text>
+        </View>
+
+        {/* ── Meta: exercise count + duration ── */}
+        <View style={styles.metaRow}>
+          <Ionicons
+            name="barbell-outline"
+            size={10}
+            color={Colors.textTertiary}
           />
+          <Text style={styles.metaText}>{template.exerciseIds.length} ex</Text>
+          <Text style={styles.metaDot}>·</Text>
+          <Ionicons name="time-outline" size={10} color={Colors.textTertiary} />
+          <Text style={styles.metaText}>{template.estimatedDuration}</Text>
         </View>
 
-        {/* Info */}
-        <View style={styles.info}>
-          <View style={styles.nameRow}>
-            <Text style={styles.name}>{template.name}</Text>
-            {template.favorite && (
-              <Ionicons name="star" size={12} color="#FFD93D" />
-            )}
-          </View>
-          <View style={styles.metaRow}>
-            <Ionicons
-              name="barbell-outline"
-              size={11}
-              color={Colors.textTertiary}
-            />
-            <Text style={styles.metaText}>
-              {template.exerciseIds.length} exercises
-            </Text>
-            <Text style={styles.metaDot}>·</Text>
-            <Ionicons
-              name="time-outline"
-              size={11}
-              color={Colors.textTertiary}
-            />
-            <Text style={styles.metaText}>{template.estimatedDuration}</Text>
-          </View>
-
-          {/* Muscle tags */}
-          <View style={styles.tagsRow}>
-            {muscleSet.map((m) => {
-              const ex = templateExercises.find((e) => e.muscle === m);
-              return (
-                <View
-                  key={m}
-                  style={[
-                    styles.tag,
-                    { backgroundColor: (ex?.color ?? Colors.primary) + "20" },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.tagText,
-                      { color: ex?.color ?? Colors.primary },
-                    ]}
-                  >
-                    {m}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Actions */}
-        <View style={styles.actions}>
-          <Pressable
-            style={[
-              styles.startBtn,
-              {
-                backgroundColor: template.color + "20",
-                borderColor: template.color + "60",
-              },
-            ]}
-            onPress={() => onStart(template.id)}
-          >
-            <Ionicons name="play" size={14} color={template.color} />
-            <Text style={[styles.startText, { color: template.color }]}>
-              START
-            </Text>
-          </Pressable>
-          <Pressable
-            style={styles.optionsBtn}
-            onPress={() => onOptions(template.id)}
-          >
-            <Ionicons
-              name="ellipsis-horizontal"
-              size={16}
-              color={Colors.textTertiary}
-            />
-          </Pressable>
+        {/* ── Muscle group tags ── */}
+        <View style={styles.tagsRow}>
+          {muscleSet.map((m) => {
+            const ex = templateExercises.find((e) => e.muscle === m);
+            const color = ex?.color ?? Colors.primary;
+            return (
+              <View
+                key={m}
+                style={[styles.tag, { backgroundColor: color + "22" }]}
+              >
+                <Text style={[styles.tagText, { color }]}>{m}</Text>
+              </View>
+            );
+          })}
         </View>
       </Pressable>
     </Animated.View>
   );
-}
+});
+
+export default TemplateCard;
 
 const styles = StyleSheet.create({
+  // flex:1 fills exactly half the grid row
   card: {
+    flex: 1,
     backgroundColor: Colors.surface,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     overflow: "hidden",
-    marginBottom: 10,
   },
-  accentBar: { height: 2.5 },
-  inner: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    gap: 12,
-  },
+  accentBar: { height: 3 },
+  inner: { padding: 12, gap: 8 },
+
   iconWrap: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
-  info: { flex: 1, gap: 4 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  name: { color: Colors.text, fontSize: 15, fontWeight: "800" },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  metaText: { color: Colors.textTertiary, fontSize: 11, fontWeight: "500" },
-  metaDot: { color: Colors.textTertiary, fontSize: 11 },
-  tagsRow: { flexDirection: "row", gap: 6, marginTop: 2 },
-  tag: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
-  tagText: { fontSize: 10, fontWeight: "700" },
-  actions: { alignItems: "flex-end", gap: 8 },
-  startBtn: {
+  iconImg: { width: "100%", height: "100%" },
+  iconInitial: { fontSize: 22, fontWeight: "900" },
+
+  nameRow: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
+  name: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: "800",
+    flexShrink: 1,
+    lineHeight: 18,
+  },
+
+  metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderWidth: 1,
+    gap: 3,
+    flexWrap: "wrap",
   },
-  startText: { fontSize: 11, fontWeight: "900", letterSpacing: 1 },
-  optionsBtn: { padding: 4 },
+  metaText: { color: Colors.textTertiary, fontSize: 10, fontWeight: "500" },
+  metaDot: { color: Colors.textTertiary, fontSize: 10 },
+
+  tagsRow: { flexDirection: "row", gap: 4, flexWrap: "wrap" },
+  tag: { borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
+  tagText: { fontSize: 9, fontWeight: "700" },
 });
