@@ -2,20 +2,20 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect } from "react";
 import {
-  ActivityIndicator,
-  RefreshControl,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    RefreshControl,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
-import { ProfileAvatar } from "../../components/profile/ProfileAvatar";
-import { Colors as COLORS } from "../../constants/theme";
-import { formatDate, formatRestTime } from "../../lib/utils";
-import { usePreferencesStore } from "../../store/preferencesStore";
-import { useProfileStore } from "../../store/profileStore";
+import { ProfileAvatar } from "../../../components/profile/ProfileAvatar";
+import { Colors as COLORS } from "../../../constants/theme";
+import { formatDate, formatRestTime } from "../../../lib/utils";
+import { usePreferencesStore } from "../../../store/preferencesStore";
+import { useProfileStore } from "../../../store/profileStore";
 
 const InfoRow = ({
   icon,

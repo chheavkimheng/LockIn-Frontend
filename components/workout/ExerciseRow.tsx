@@ -3,33 +3,22 @@ import React, { useRef } from "react";
 import {
   Alert,
   Animated,
-  Image,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
-import { Exercise } from "../../types/workout";
+import { Exercise, ExerciseCategory } from "../../types/workout";
 
-// ─── Exercise image map ───────────────────────────────────────────────────────
-// Add exercise images to: assets/images/workout/exercises/
-// Uncomment the matching line and add the file to activate.
-// Key = exercise id (e.g. 'e3' for Bench Press)
-const EXERCISE_IMAGES: Record<string, any> = {
-  // e3:  require('../../assets/images/workout/exercises/bench-press.jpg'),
-  // e2:  require('../../assets/images/workout/exercises/deadlift.jpg'),
-  // e1:  require('../../assets/images/workout/exercises/barbell-squat.jpg'),
-  // ... add more as needed
+// ─── Category badge config ────────────────────────────────────────────────────
+const CAT_COLORS: Record<ExerciseCategory, { bg: string; text: string }> = {
+  Compound: { bg: "#FF525220", text: "#FF5252" },
+  Isolation: { bg: "#448AFF20", text: "#448AFF" },
+  Bodyweight: { bg: "#4CAF5020", text: "#4CAF50" },
+  Cardio: { bg: "#FF980020", text: "#FF9800" },
+  Mobility: { bg: "#00BCD420", text: "#00BCD4" },
 };
-
-// ─── Badge colors ─────────────────────────────────────────────────────────────
-// Compound = RED text/background
-// Accessory = BLUE text/background
-const COMPOUND_BG = "#FF525220";
-const COMPOUND_TEXT = "#FF5252";
-const ACCESSORY_BG = "#448AFF20";
-const ACCESSORY_TEXT = "#448AFF";
 
 interface Props {
   exercise: Exercise;
@@ -45,7 +34,10 @@ export default function ExerciseRow({
   rightElement,
 }: Props) {
   const scale = useRef(new Animated.Value(1)).current;
-  const image = EXERCISE_IMAGES[exercise.id];
+  const catStyle = CAT_COLORS[exercise.category] ?? {
+    bg: Colors.surface,
+    text: Colors.textSecondary,
+  };
 
   const handleDelete = () => {
     Alert.alert(
@@ -61,8 +53,6 @@ export default function ExerciseRow({
       ],
     );
   };
-
-  const isCompound = exercise.category === "Compound";
 
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -83,7 +73,7 @@ export default function ExerciseRow({
         }
         onPress={() => onPress?.(exercise)}
       >
-        {/* Icon — color matches the category card color (exercise.color) */}
+        {/* Icon */}
         <View
           style={[
             styles.iconWrap,
@@ -93,13 +83,7 @@ export default function ExerciseRow({
             },
           ]}
         >
-          {image ? (
-            // IMAGE PLACEHOLDER — add image to assets/images/workout/exercises/{id}.jpg
-            <Image source={image} style={styles.iconImg} resizeMode="cover" />
-          ) : (
-            // Ionicons barbell-outline — valid icon; color = category card color
-            <Ionicons name="barbell-outline" size={20} color={exercise.color} />
-          )}
+          <Ionicons name="barbell-outline" size={20} color={exercise.color} />
         </View>
 
         {/* Info */}
@@ -112,29 +96,18 @@ export default function ExerciseRow({
               </View>
             )}
           </View>
-          <Text style={styles.muscle}>{exercise.muscle}</Text>
+          <Text style={styles.muscle}>
+            {exercise.muscle} · {exercise.equipment}
+          </Text>
         </View>
 
         {rightElement ?? (
           <View style={styles.rightSection}>
-            {/* Compound = RED, Accessory = BLUE */}
-            <View
-              style={[
-                styles.catBadge,
-                { backgroundColor: isCompound ? COMPOUND_BG : ACCESSORY_BG },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.catText,
-                  { color: isCompound ? COMPOUND_TEXT : ACCESSORY_TEXT },
-                ]}
-              >
+            <View style={[styles.catBadge, { backgroundColor: catStyle.bg }]}>
+              <Text style={[styles.catText, { color: catStyle.text }]}>
                 {exercise.category}
               </Text>
             </View>
-
-            {/* Delete button — only for custom exercises */}
             {exercise.custom && onDelete && (
               <Pressable style={styles.deleteBtn} onPress={handleDelete}>
                 <Ionicons name="trash-outline" size={14} color="#FF6B6B" />
@@ -164,7 +137,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     overflow: "hidden",
   },
-  iconImg: { width: "100%", height: "100%" },
   info: { flex: 1 },
   nameRow: {
     flexDirection: "row",

@@ -12,21 +12,30 @@ import {
   View,
 } from "react-native";
 import { Colors } from "../../constants/theme";
-import { Exercise } from "../../types/workout";
-// ─── Use a granular selector so the sheet only re-renders when exercises change.
-//     Provide a safe fallback [] so the component never receives undefined. ────
 import { useWorkoutStore } from "../../store/workoutStore";
+import { Exercise, ExerciseCategory } from "../../types/workout";
 
-const MUSCLE_GROUPS = [
+const MUSCLE_FILTER = [
   "All",
   "Chest",
   "Back",
   "Arms",
   "Shoulders",
-  "Abs",
+  "Core",
   "Legs",
+  "Full Body",
 ];
-const SHEET_HEIGHT = 600;
+
+const SHEET_HEIGHT = 620;
+
+// ─── Category badge colours ───────────────────────────────────────────────────
+const CAT_COLORS: Record<ExerciseCategory, { bg: string; text: string }> = {
+  Compound: { bg: "#FF525218", text: "#FF5252" },
+  Isolation: { bg: "#448AFF18", text: "#448AFF" },
+  Bodyweight: { bg: "#4CAF5018", text: "#4CAF50" },
+  Cardio: { bg: "#FF980018", text: "#FF9800" },
+  Mobility: { bg: "#00BCD418", text: "#00BCD4" },
+};
 
 interface Props {
   visible: boolean;
@@ -39,7 +48,6 @@ export default function ExercisePickerSheet({
   onClose,
   onAdd,
 }: Props) {
-  // ── Safe selector — fallback to [] if store not yet hydrated ──────────────
   const exercises = useWorkoutStore((s) => s.exercises ?? []);
   const addExerciseToSession = useWorkoutStore((s) => s.addExerciseToSession);
 
@@ -48,10 +56,8 @@ export default function ExercisePickerSheet({
   const [mounted, setMounted] = useState(false);
   const [search, setSearch] = useState("");
   const [muscle, setMuscle] = useState("All");
-  // Tracks which exercise IDs have been added in this session of the picker
   const [added, setAdded] = useState<Set<string>>(new Set());
 
-  // ── Show / hide animation ─────────────────────────────────────────────────
   const animateIn = () => {
     translateY.setValue(SHEET_HEIGHT);
     Animated.parallel([
@@ -95,13 +101,10 @@ export default function ExercisePickerSheet({
     if (visible) {
       setMounted(true);
       animateIn();
-    } else if (mounted) {
-      animateOut();
-    }
+    } else if (mounted) animateOut();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  // ── Swipe-down gesture on handle ──────────────────────────────────────────
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
@@ -122,9 +125,6 @@ export default function ExercisePickerSheet({
     }),
   ).current;
 
-  // ── Filter ────────────────────────────────────────────────────────────────
-  // Guard: exercises is guaranteed non-undefined because of the ?? [] fallback above,
-  // but we still guard .filter with Array.isArray for extra safety.
   const filtered = useMemo(() => {
     if (!Array.isArray(exercises)) return [];
     return exercises.filter((ex) => {
@@ -144,7 +144,6 @@ export default function ExercisePickerSheet({
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {/* Backdrop */}
       <Animated.View style={[styles.backdrop, { opacity: bgOpacity }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -152,9 +151,8 @@ export default function ExercisePickerSheet({
         />
       </Animated.View>
 
-      {/* Sheet */}
       <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
-        {/* Drag handle */}
+        {/* Handle */}
         <View style={styles.handleWrap} {...pan.panHandlers}>
           <View style={styles.handle} />
         </View>
@@ -202,7 +200,7 @@ export default function ExercisePickerSheet({
           style={styles.filterScroll}
           contentContainerStyle={styles.filterContent}
         >
-          {MUSCLE_GROUPS.map((m) => (
+          {MUSCLE_FILTER.map((m) => (
             <Pressable
               key={m}
               style={[
@@ -241,7 +239,10 @@ export default function ExercisePickerSheet({
           ) : (
             filtered.map((ex, idx) => {
               const isAdded = added.has(ex.id);
-              const isCompound = ex.category === "Compound";
+              const catStyle = CAT_COLORS[ex.category] ?? {
+                bg: Colors.surface,
+                text: Colors.textSecondary,
+              };
               return (
                 <React.Fragment key={ex.id}>
                   {idx > 0 && <View style={styles.divider} />}
@@ -249,7 +250,6 @@ export default function ExercisePickerSheet({
                     style={styles.exRow}
                     onPress={() => !isAdded && handleAdd(ex)}
                   >
-                    {/* Icon color matches the category card color */}
                     <View
                       style={[
                         styles.iconCircle,
@@ -266,25 +266,20 @@ export default function ExercisePickerSheet({
                       <Text style={styles.exName}>{ex.name}</Text>
                       <View style={styles.exMetaRow}>
                         <Text style={styles.exMeta}>{ex.muscle}</Text>
-                        {/* Compound = red, Accessory = blue */}
                         <View
                           style={[
                             styles.catBadge,
-                            {
-                              backgroundColor: isCompound
-                                ? "#FF525218"
-                                : "#448AFF18",
-                            },
+                            { backgroundColor: catStyle.bg },
                           ]}
                         >
                           <Text
-                            style={[
-                              styles.catText,
-                              { color: isCompound ? "#FF5252" : "#448AFF" },
-                            ]}
+                            style={[styles.catText, { color: catStyle.text }]}
                           >
                             {ex.category}
                           </Text>
+                        </View>
+                        <View style={styles.equipBadge}>
+                          <Text style={styles.equipText}>{ex.equipment}</Text>
                         </View>
                       </View>
                     </View>
@@ -396,10 +391,24 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 4,
   },
-  exMetaRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  exMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
   exMeta: { color: Colors.textTertiary, fontSize: 12 },
   catBadge: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
   catText: { fontSize: 10, fontWeight: "700", letterSpacing: 0.5 },
+  equipBadge: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  equipText: { color: Colors.textTertiary, fontSize: 10, fontWeight: "600" },
   addBtn: {
     width: 36,
     height: 36,

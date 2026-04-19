@@ -1,10 +1,11 @@
 // LoginScreen.tsx
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import React, { useRef, useState } from "react";
 import {
+  Alert,
   Animated,
-  Dimensions,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,7 +18,27 @@ import {
 import { Colors } from "../../constants/theme";
 import { login } from "../../services/auth";
 
-Dimensions.get("window");
+WebBrowser.maybeCompleteAuthSession();
+
+// ─── OAuth config ─────────────────────────────────────────────────────────────
+// Replace these with your actual client IDs / redirect URIs
+const GOOGLE_AUTH_URL =
+  "https://accounts.google.com/o/oauth2/v2/auth?" +
+  new URLSearchParams({
+    client_id: "YOUR_GOOGLE_CLIENT_ID",
+    redirect_uri: "YOUR_REDIRECT_URI",
+    response_type: "token",
+    scope: "openid email profile",
+  }).toString();
+
+const FACEBOOK_AUTH_URL =
+  "https://www.facebook.com/dialog/oauth?" +
+  new URLSearchParams({
+    client_id: "YOUR_FACEBOOK_APP_ID",
+    redirect_uri: "YOUR_REDIRECT_URI",
+    response_type: "token",
+    scope: "email,public_profile",
+  }).toString();
 
 // ─── Validation helpers ───────────────────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -101,8 +122,7 @@ export default function LoginScreen() {
   };
 
   const handleLogin = async (): Promise<void> => {
-    const allTouched: FormTouched = { email: true, password: true };
-    setTouched(allTouched);
+    setTouched({ email: true, password: true });
 
     const emailErr = validateEmail(email);
     const passwordErr = validatePassword(password);
@@ -112,11 +132,48 @@ export default function LoginScreen() {
 
     try {
       await login(email, password);
-      // ── Redirect to onboarding welcome screen ──
       router.replace("/onboarding/welcome");
     } catch (error: any) {
       console.error(error);
-      alert(error.message || "Login failed");
+      Alert.alert("Login Failed", error.message || "Something went wrong.");
+    }
+  };
+
+  const handleGoogleLogin = async (): Promise<void> => {
+    try {
+      const result = await WebBrowser.openAuthSessionAsync(
+        GOOGLE_AUTH_URL,
+        "YOUR_REDIRECT_URI",
+      );
+      if (result.type === "success") {
+        // TODO: Exchange token with your backend
+        console.log("Google auth result:", result.url);
+        router.replace("/onboarding/welcome");
+      }
+    } catch (error: any) {
+      Alert.alert(
+        "Google Login Failed",
+        error.message || "Something went wrong.",
+      );
+    }
+  };
+
+  const handleFacebookLogin = async (): Promise<void> => {
+    try {
+      const result = await WebBrowser.openAuthSessionAsync(
+        FACEBOOK_AUTH_URL,
+        "YOUR_REDIRECT_URI",
+      );
+      if (result.type === "success") {
+        // TODO: Exchange token with your backend
+        console.log("Facebook auth result:", result.url);
+        router.replace("/onboarding/welcome");
+      }
+    } catch (error: any) {
+      Alert.alert(
+        "Facebook Login Failed",
+        error.message || "Something went wrong.",
+      );
     }
   };
 
@@ -126,9 +183,6 @@ export default function LoginScreen() {
   return (
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
-
-      <View style={styles.blobTop} />
-      <View style={styles.blobBottom} />
 
       <KeyboardAvoidingView
         style={styles.inner}
@@ -144,11 +198,7 @@ export default function LoginScreen() {
             radius: 21,
           }}
         >
-          <Image
-            source={require("../../assets/images/back.png")}
-            style={styles.backArrowImg}
-            resizeMode="contain"
-          />
+          <Ionicons name="chevron-back" size={22} color={Colors.text} />
         </Pressable>
 
         {/* Header */}
@@ -187,7 +237,17 @@ export default function LoginScreen() {
                 showEmailError && styles.inputBoxError,
               ]}
             >
-              <Text style={styles.inputIcon}>✉</Text>
+              <Ionicons
+                name="mail-outline"
+                size={18}
+                color={
+                  showEmailError
+                    ? "#FF5A5A"
+                    : focusedField === "email"
+                      ? Colors.primary
+                      : Colors.textTertiary
+                }
+              />
               <TextInput
                 style={styles.input}
                 placeholder="you@example.com"
@@ -206,7 +266,7 @@ export default function LoginScreen() {
             </View>
             {showEmailError && (
               <View style={styles.errorRow}>
-                <Text style={styles.errorIcon}>⚠</Text>
+                <Ionicons name="warning-outline" size={13} color="#FF5A5A" />
                 <Text style={styles.errorText}>{errors.email}</Text>
               </View>
             )}
@@ -222,7 +282,17 @@ export default function LoginScreen() {
                 showPasswordError && styles.inputBoxError,
               ]}
             >
-              <Text style={styles.inputIcon}>🔒</Text>
+              <Ionicons
+                name="lock-closed-outline"
+                size={18}
+                color={
+                  showPasswordError
+                    ? "#FF5A5A"
+                    : focusedField === "password"
+                      ? Colors.primary
+                      : Colors.textTertiary
+                }
+              />
               <TextInput
                 style={styles.input}
                 placeholder="••••••••"
@@ -238,12 +308,16 @@ export default function LoginScreen() {
                 selectionColor={Colors.primary}
               />
               <Pressable onPress={() => setShowPassword(!showPassword)}>
-                <Text style={styles.eyeIcon}>{showPassword ? "🙈" : "👁"}</Text>
+                <Ionicons
+                  name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={18}
+                  color={Colors.textTertiary}
+                />
               </Pressable>
             </View>
             {showPasswordError && (
               <View style={styles.errorRow}>
-                <Text style={styles.errorIcon}>⚠</Text>
+                <Ionicons name="warning-outline" size={13} color="#FF5A5A" />
                 <Text style={styles.errorText}>{errors.password}</Text>
               </View>
             )}
@@ -287,19 +361,13 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.socialRow}>
-            <Pressable
-              style={styles.socialBtn}
-              onPress={() => console.log("Google login")}
-            >
-              <Text style={styles.socialIcon}>G</Text>
+            <Pressable style={styles.socialBtn} onPress={handleGoogleLogin}>
+              <Ionicons name="logo-google" size={18} color={Colors.text} />
               <Text style={styles.socialLabel}>Google</Text>
             </Pressable>
-            <Pressable
-              style={styles.socialBtn}
-              onPress={() => console.log("Apple login")}
-            >
-              <Text style={styles.socialIcon}></Text>
-              <Text style={styles.socialLabel}>Apple</Text>
+            <Pressable style={styles.socialBtn} onPress={handleFacebookLogin}>
+              <Ionicons name="logo-facebook" size={18} color={Colors.text} />
+              <Text style={styles.socialLabel}>Facebook</Text>
             </Pressable>
           </View>
 
@@ -317,24 +385,6 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
-  blobTop: {
-    position: "absolute",
-    top: -80,
-    right: -80,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: Colors.primaryMuted + "40",
-  },
-  blobBottom: {
-    position: "absolute",
-    bottom: -100,
-    left: -60,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: Colors.primaryMuted + "25",
-  },
   inner: { flex: 1, paddingHorizontal: 28, paddingTop: 60, paddingBottom: 32 },
   backBtn: {
     width: 42,
@@ -405,21 +455,18 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceElevated,
   },
   inputBoxError: { borderColor: "#FF5A5A", backgroundColor: "#FF5A5A10" },
-  inputIcon: { fontSize: 16 },
   input: {
     flex: 1,
     color: Colors.text,
     fontSize: 15,
     fontWeight: "500",
   },
-  eyeIcon: { fontSize: 16, paddingLeft: 8 },
   errorRow: {
     flexDirection: "row",
     alignItems: "center",
     marginTop: 6,
     gap: 6,
   },
-  errorIcon: { fontSize: 12, color: "#FF5A5A" },
   errorText: {
     flex: 1,
     color: "#FF5A5A",
@@ -467,7 +514,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  socialIcon: { color: Colors.text, fontSize: 16, fontWeight: "800" },
   socialLabel: { color: Colors.text, fontSize: 14, fontWeight: "600" },
   signupRow: { flexDirection: "row", justifyContent: "center" },
   signupHint: { color: Colors.textSecondary, fontSize: 14 },
@@ -477,5 +523,4 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     textDecorationLine: "underline",
   },
-  backArrowImg: { width: 20, height: 20 },
 });

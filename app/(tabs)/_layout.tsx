@@ -32,12 +32,12 @@ export default function TabLayout() {
         options={{ title: "Workout", tabBarIcon: "barbell" as any }}
       />
       <Tabs.Screen
-        name="history"
-        options={{ title: "History", tabBarIcon: "calendar" as any }}
+        name="progress"
+        options={{ title: "Progress", tabBarIcon: "calendar" as any }}
       />
       <Tabs.Screen
-        name="settings"
-        options={{ title: "Settings", tabBarIcon: "person" as any }}
+        name="profile"
+        options={{ title: "Profile", tabBarIcon: "person" as any }}
       />
     </Tabs>
   );

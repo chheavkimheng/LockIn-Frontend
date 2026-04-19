@@ -9,6 +9,7 @@ import {
 import {
   ActiveSession,
   CompletedWorkout,
+  Equipment,
   Exercise,
   MuscleGroup,
   SessionExercise,
@@ -49,6 +50,27 @@ const calcVolume = (exercises: SessionExercise[]) =>
 const calcTotalSets = (exercises: SessionExercise[]) =>
   exercises.reduce((t, ex) => t + ex.sets.filter((s) => s.logged).length, 0);
 
+// ─── Merge helper ─────────────────────────────────────────────────────────────
+const mergeExercises = (persisted: Exercise[]): Exercise[] => {
+  const customExercises = persisted.filter((e) => e.custom === true);
+  const defaultIds = new Set(DEFAULT_EXERCISES.map((e) => e.id));
+  const safeCustom = customExercises.filter((e) => !defaultIds.has(e.id));
+  return [...safeCustom, ...DEFAULT_EXERCISES];
+};
+
+// Re-apply DEFAULT_TEMPLATES to keep exerciseIds/colors current, but
+// preserve the user's `favorite` flag so it survives app restarts.
+// Custom (user-created) templates are kept as-is.
+const mergeTemplates = (persisted: WorkoutTemplate[]): WorkoutTemplate[] => {
+  const customTemplates = persisted.filter((t) => t.custom === true);
+  const persistedMap = new Map(persisted.map((t) => [t.id, t]));
+  const mergedDefaults = DEFAULT_TEMPLATES.map((t) => ({
+    ...t,
+    favorite: persistedMap.get(t.id)?.favorite ?? t.favorite,
+  }));
+  return [...mergedDefaults, ...customTemplates];
+};
+
 // ─── Store interface ──────────────────────────────────────────────────────────
 interface WorkoutStore {
   exercises: Exercise[];
@@ -60,11 +82,25 @@ interface WorkoutStore {
   addCustomExercise: (data: {
     name: string;
     muscle: MuscleGroup;
-    category: "Compound" | "Accessory";
-    notes?: string; // ← supports notes for custom exercises
+    category: "Compound" | "Isolation" | "Bodyweight" | "Cardio" | "Mobility";
+    equipment: Equipment;
+    notes?: string;
+    imageUri?: string;
   }) => Exercise;
   deleteCustomExercise: (id: string) => void;
-  addTemplate: (name: string, exerciseIds: string[], color: string) => void;
+  addTemplate: (
+    name: string,
+    exerciseIds: string[],
+    color: string,
+    estimatedDuration?: string,
+  ) => void;
+  updateTemplate: (
+    id: string,
+    name: string,
+    exerciseIds: string[],
+    color: string,
+    estimatedDuration: string,
+  ) => void;
   deleteTemplate: (id: string) => void;
   toggleTemplateFavorite: (id: string) => void;
   updateTemplateLastUsed: (id: string) => void;
@@ -106,9 +142,11 @@ export const useWorkoutStore = create<WorkoutStore>()(
           name: data.name,
           muscle: data.muscle,
           category: data.category,
+          equipment: data.equipment,
           color: MUSCLE_COLORS[data.muscle],
           custom: true,
           notes: data.notes,
+          imageUri: data.imageUri,
         };
         set((s) => ({ exercises: [newEx, ...s.exercises] }));
         return newEx;
@@ -117,18 +155,29 @@ export const useWorkoutStore = create<WorkoutStore>()(
       deleteCustomExercise: (id) =>
         set((s) => ({ exercises: s.exercises.filter((e) => e.id !== id) })),
 
-      addTemplate: (name, exerciseIds, color) => {
+      addTemplate: (name, exerciseIds, color, estimatedDuration) => {
         const t: WorkoutTemplate = {
           id: `tmpl_${makeId()}`,
           name,
           exerciseIds,
           color,
-          estimatedDuration: `${exerciseIds.length * 8} min`,
+          estimatedDuration:
+            estimatedDuration ?? `${exerciseIds.length * 8} min`,
           favorite: false,
+          custom: true,
           createdAt: Date.now(),
         };
         set((s) => ({ templates: [t, ...s.templates] }));
       },
+
+      updateTemplate: (id, name, exerciseIds, color, estimatedDuration) =>
+        set((s) => ({
+          templates: s.templates.map((t) =>
+            t.id === id
+              ? { ...t, name, exerciseIds, color, estimatedDuration }
+              : t,
+          ),
+        })),
 
       deleteTemplate: (id) =>
         set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })),
@@ -368,6 +417,15 @@ export const useWorkoutStore = create<WorkoutStore>()(
     {
       name: "workout-store",
       storage: createJSONStorage(() => AsyncStorage),
+      merge: (persisted, current) => {
+        const persistedState = persisted as Partial<WorkoutStore>;
+        return {
+          ...current,
+          ...persistedState,
+          exercises: mergeExercises(persistedState.exercises ?? []),
+          templates: mergeTemplates(persistedState.templates ?? []),
+        };
+      },
     },
   ),
 );

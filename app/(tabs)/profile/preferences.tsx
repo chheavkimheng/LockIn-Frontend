@@ -2,26 +2,26 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
-import { RestTimeRow } from "../../components/preferences/RestTimeRow";
-import { SectionCard } from "../../components/preferences/SectionCard";
-import { ToggleRow } from "../../components/preferences/ToggleRow";
-import { UnitSelector } from "../../components/preferences/UnitSelector";
-import { Colors } from "../../constants/theme";
-import { usePreferencesStore } from "../../store/preferencesStore";
+import { RestTimeRow } from "../../../components/preferences/RestTimeRow";
+import { SectionCard } from "../../../components/preferences/SectionCard";
+import { ToggleRow } from "../../../components/preferences/ToggleRow";
+import { UnitSelector } from "../../../components/preferences/UnitSelector";
+import { Colors } from "../../../constants/theme";
+import { usePreferencesStore } from "../../../store/preferencesStore";
 import {
-  ExerciseCategory,
-  UserPreferences,
-  WeightUnit,
-} from "../../types/profile";
+    ExerciseCategory,
+    UserPreferences,
+    WeightUnit,
+} from "../../../types/profile";
 
 const EXERCISE_CATEGORIES: {
   key: ExerciseCategory;
@@ -46,22 +46,18 @@ export default function PreferencesScreen() {
     clearError,
   } = usePreferencesStore();
 
-  // Local draft — only committed on Save
   const [draft, setDraft] = useState<UserPreferences>(preferences);
 
   useEffect(() => {
     fetchPreferences();
-    // Once auth is ready: fetchPreferences(currentUser.id)
   }, [fetchPreferences]);
 
-  // Sync draft when store loads fresh data
   useEffect(() => {
     setDraft(preferences);
   }, [preferences]);
 
   const isDirty = JSON.stringify(draft) !== JSON.stringify(preferences);
 
-  // ── Draft helpers ────────────────────────────────────────────────────────────
   const setUnit = (unit: WeightUnit) =>
     setDraft((d) => ({ ...d, weightUnit: unit }));
 
@@ -74,7 +70,6 @@ export default function PreferencesScreen() {
       restTimes: { ...d.restTimes, [category]: seconds },
     }));
 
-  // ── Save ─────────────────────────────────────────────────────────────────────
   const handleSave = async () => {
     try {
       await savePreferences({
@@ -114,7 +109,6 @@ export default function PreferencesScreen() {
     }
   };
 
-  // ── Loading state ────────────────────────────────────────────────────────────
   if (isLoading) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -126,7 +120,6 @@ export default function PreferencesScreen() {
     );
   }
 
-  // ── UI ───────────────────────────────────────────────────────────────────────
   return (
     <SafeAreaView style={styles.safeArea}>
       {/* Nav bar */}
@@ -159,7 +152,6 @@ export default function PreferencesScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Error banner */}
         {error && (
           <View style={styles.errorBanner}>
             <Ionicons name="alert-circle" size={16} color={Colors.error} />
@@ -170,7 +162,6 @@ export default function PreferencesScreen() {
           </View>
         )}
 
-        {/* ── 1. Measurement ── */}
         <SectionCard
           title="Measurement"
           description="Used for weight input and strength calculations"
@@ -178,7 +169,6 @@ export default function PreferencesScreen() {
           <UnitSelector value={draft.weightUnit} onChange={setUnit} isLast />
         </SectionCard>
 
-        {/* ── 2. Display ── */}
         <SectionCard title="Display" description="Visual appearance of the app">
           <ToggleRow
             icon={draft.themeMode === "dark" ? "moon-outline" : "sunny-outline"}
@@ -194,7 +184,6 @@ export default function PreferencesScreen() {
           />
         </SectionCard>
 
-        {/* ── 3. Default Rest Times ── */}
         <SectionCard
           title="Default Rest Times"
           description="Applied automatically when starting a set"
@@ -211,7 +200,6 @@ export default function PreferencesScreen() {
           ))}
         </SectionCard>
 
-        {/* Persist note */}
         <View style={styles.persistNote}>
           <Ionicons
             name="checkmark-circle-outline"
@@ -243,8 +231,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 14,
   },
-
-  // Nav
   navbar: {
     flexDirection: "row",
     alignItems: "center",
@@ -254,9 +240,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  navSide: {
-    width: 40,
-  },
+  navSide: { width: 40 },
   navTitle: {
     color: Colors.text,
     fontSize: 16,
@@ -272,27 +256,19 @@ const styles = StyleSheet.create({
     minWidth: 70,
     minHeight: 36,
   },
-  saveBtnDisabled: {
-    backgroundColor: Colors.surfaceElevated,
-  },
+  saveBtnDisabled: { backgroundColor: Colors.surfaceElevated },
   saveText: {
     color: Colors.background,
     fontSize: 14,
     fontWeight: "700",
   },
-  saveTextDisabled: {
-    color: Colors.textDisabled,
-  },
-
-  // Content
+  saveTextDisabled: { color: Colors.textDisabled },
   content: {
     paddingHorizontal: 20,
     paddingTop: 24,
     paddingBottom: 48,
     gap: 24,
   },
-
-  // Error banner
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -308,8 +284,6 @@ const styles = StyleSheet.create({
     color: Colors.error,
     fontSize: 13,
   },
-
-  // Persist note
   persistNote: {
     flexDirection: "row",
     alignItems: "flex-start",

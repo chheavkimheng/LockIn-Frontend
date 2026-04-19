@@ -2,23 +2,23 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
-import { ProfileAvatar } from "../../components/profile/ProfileAvatar";
-import { WeightInput } from "../../components/profile/WeightInput";
-import { Colors as COLORS } from "../../constants/theme";
-import { useImagePicker } from "../../hooks/useImagePicker";
-import { useProfileStore } from "../../store/profileStore";
-import { WeightUnit } from "../../types/profile";
+import { ProfileAvatar } from "../../../components/profile/ProfileAvatar";
+import { WeightInput } from "../../../components/profile/WeightInput";
+import { Colors as COLORS } from "../../../constants/theme";
+import { useImagePicker } from "../../../hooks/useImagePicker";
+import { useProfileStore } from "../../../store/profileStore";
+import { WeightUnit } from "../../../types/profile";
 
 export default function EditProfileScreen() {
   const router = useRouter();

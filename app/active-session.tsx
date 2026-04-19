@@ -2,20 +2,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    Alert,
-    Platform,
-    Pressable,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    View,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import ActiveExerciseCard from "../components/workout/ActiveExerciseCard";
 import ExercisePickerSheet from "../components/workout/ExercisePickerSheet";
 import RestTimerModal from "../components/workout/RestTimerModal";
 import { Colors } from "../constants/theme";
-import { useRestTimer } from "../hooks/useRestTimer";
 import { useWorkoutStore } from "../store/workoutStore";
 
 // ─── Session Timer Hook ───────────────────────────────────────────────────────
@@ -42,7 +41,9 @@ function useSessionTimer(startedAt: number) {
 export default function ActiveSessionScreen() {
   const { activeSession, discardSession, finishSession } = useWorkoutStore();
   const [showPicker, setShowPicker] = useState(false);
-  const restTimer = useRestTimer(90);
+
+  // RestTimerModal manages its own internal timer — we only control visibility
+  const [restTimerVisible, setRestTimerVisible] = useState(false);
 
   const sessionTime = useSessionTimer(activeSession?.startedAt ?? Date.now());
 
@@ -101,7 +102,6 @@ export default function ActiveSessionScreen() {
       {
         text: "Rename Workout",
         onPress: () => {
-          // Could add rename alert with TextInput in a real implementation
           Alert.prompt?.("Rename", "Enter a new name", (name) => {
             if (name)
               useWorkoutStore.setState((s) => ({
@@ -189,7 +189,7 @@ export default function ActiveSessionScreen() {
               key={`${se.exerciseId}_${idx}`}
               sessionExercise={se}
               exerciseIndex={idx}
-              onLogSet={() => restTimer.start(90)}
+              onLogSet={() => setRestTimerVisible(true)}
             />
           ))
         )}
@@ -226,9 +226,8 @@ export default function ActiveSessionScreen() {
 
       {/* ── Rest Timer ── */}
       <RestTimerModal
-        visible={restTimer.isVisible}
-        defaultSeconds={90}
-        onDismiss={restTimer.hide}
+        visible={restTimerVisible}
+        onDismiss={() => setRestTimerVisible(false)}
       />
 
       {/* ── Exercise Picker ── */}

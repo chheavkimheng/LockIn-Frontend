@@ -36,6 +36,17 @@
             "backgroundColor": "#000000"
           }
         }
+      ],
+      "expo-web-browser",
+      "expo-av",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#4ADE80",
+          "defaultChannel": "default",
+          "sounds": ["./assets/sounds/rest-complete.wav"]
+        }
       ]
     ],
     "experiments": {

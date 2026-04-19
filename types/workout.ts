@@ -4,17 +4,34 @@ export type MuscleGroup =
   | "Legs"
   | "Shoulders"
   | "Arms"
-  | "Abs";
-export type ExerciseCategory = "Compound" | "Accessory";
+  | "Core"
+  | "Full Body";
+
+export type ExerciseCategory =
+  | "Compound"
+  | "Isolation"
+  | "Bodyweight"
+  | "Cardio"
+  | "Mobility";
+
+export type Equipment =
+  | "Barbell"
+  | "Dumbbell"
+  | "Cable"
+  | "Machine"
+  | "Bodyweight"
+  | "Other";
 
 export interface Exercise {
   id: string;
   name: string;
   muscle: MuscleGroup;
   category: ExerciseCategory;
-  color: string; // equals the category card color — icon color matches card
+  equipment: Equipment;
+  color: string;
   custom: boolean;
-  notes?: string; // user's own how-to note; also populated for custom exercises
+  notes?: string;
+  imageUri?: string; // local URI for custom exercise photo
 }
 
 export interface SetEntry {
@@ -39,8 +56,9 @@ export interface WorkoutTemplate {
   name: string;
   exerciseIds: string[];
   color: string;
-  estimatedDuration: string;
+  estimatedDuration: string; // e.g. "45 min"
   favorite: boolean;
+  custom: boolean; // true = user-created; false = built-in default
   createdAt: number;
   lastUsed?: number;
 }

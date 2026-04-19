@@ -46,11 +46,17 @@ export default function ActiveExerciseCard({
       friction: 9,
       useNativeDriver: false,
     }).start();
-  }, [collapsed, collapseAnim]);
+    // collapseAnim is a stable ref — intentionally excluded from deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collapsed]);
 
+  // Use a fixed large outputRange instead of sets.length * 68 + 130.
+  // The dynamic value caused the interpolation to be recreated on every
+  // render (e.g. when a set is logged), which the Animated system would
+  // detect as a changed node and trigger setState → infinite re-render loop.
   const contentMaxHeight = collapseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, sets.length * 68 + 130],
+    outputRange: [0, 2000],
   });
 
   return (

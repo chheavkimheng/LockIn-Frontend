@@ -1,5 +1,5 @@
 // Replace with your actual backend URL
-const BASE_URL = "http://192.168.1.2:8080/api";
+const BASE_URL = "http://192.168.1.3:8080/api";
 
 export const api = {
   register: async (data: {

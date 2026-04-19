@@ -12,29 +12,53 @@ import {
 } from "react-native";
 import ExerciseRow from "../../../components/workout/ExerciseRow";
 import { Colors } from "../../../constants/theme";
-import { WORKOUT_CATEGORIES } from "../../../constants/workoutData";
+import { MUSCLE_GROUPS } from "../../../constants/workoutData";
 import { useWorkoutStore } from "../../../store/workoutStore";
-import { Exercise } from "../../../types/workout";
+import { Exercise, ExerciseCategory } from "../../../types/workout";
+
+// ─── Category badge config ────────────────────────────────────────────────────
+const CAT_STYLE: Record<
+  ExerciseCategory,
+  { bg: string; text: string; label: string }
+> = {
+  Compound: { bg: "#FF525220", text: "#FF5252", label: "COMPOUND" },
+  Isolation: { bg: "#448AFF20", text: "#448AFF", label: "ISOLATION" },
+  Bodyweight: { bg: "#4CAF5020", text: "#4CAF50", label: "BODYWEIGHT" },
+  Cardio: { bg: "#FF980020", text: "#FF9800", label: "CARDIO" },
+  Mobility: { bg: "#00BCD420", text: "#00BCD4", label: "MOBILITY" },
+};
+
+const CATEGORY_ORDER: ExerciseCategory[] = [
+  "Compound",
+  "Isolation",
+  "Bodyweight",
+  "Cardio",
+  "Mobility",
+];
 
 export default function ExerciseListScreen() {
   const { categoryId } = useLocalSearchParams<{ categoryId: string }>();
   const { exercises, deleteCustomExercise } = useWorkoutStore();
 
-  const category = WORKOUT_CATEGORIES.find((c) => c.id === categoryId);
+  const muscleGroup = MUSCLE_GROUPS.find((c) => c.id === categoryId);
 
   const categoryExercises = useMemo(() => {
-    if (!category) return exercises ?? [];
-    return (exercises ?? []).filter((ex) => ex.muscle === category.muscle);
-  }, [exercises, category]);
+    if (!muscleGroup) return exercises ?? [];
+    return (exercises ?? []).filter((ex) => ex.muscle === muscleGroup.muscle);
+  }, [exercises, muscleGroup]);
 
-  // Force every icon color to match the card color
   const coloredExercises = useMemo(() => {
-    if (!category) return categoryExercises;
-    return categoryExercises.map((ex) => ({ ...ex, color: category.color }));
-  }, [categoryExercises, category]);
+    if (!muscleGroup) return categoryExercises;
+    return categoryExercises.map((ex) => ({ ...ex, color: muscleGroup.color }));
+  }, [categoryExercises, muscleGroup]);
 
-  const compound = coloredExercises.filter((e) => e.category === "Compound");
-  const accessory = coloredExercises.filter((e) => e.category === "Accessory");
+  // Group by category, only show groups that have exercises
+  const grouped = useMemo(() => {
+    return CATEGORY_ORDER.map((cat) => ({
+      cat,
+      list: coloredExercises.filter((e) => e.category === cat),
+    })).filter((g) => g.list.length > 0);
+  }, [coloredExercises]);
 
   const handleDelete = (exercise: Exercise) => {
     if (!exercise.custom) return;
@@ -44,18 +68,15 @@ export default function ExerciseListScreen() {
   const handleExercisePress = (exercise: Exercise) => {
     router.push({
       pathname: "/(tabs)/workout/exercise-detail",
-      params: {
-        exerciseId: exercise.id,
-        categoryId: categoryId, // ← must be here so detail screen gets the colour
-      },
+      params: { exerciseId: exercise.id, categoryId },
     });
   };
 
-  if (!category) {
+  if (!muscleGroup) {
     return (
       <View style={styles.root}>
         <Text style={{ color: Colors.text, padding: 24 }}>
-          Category not found.
+          Muscle group not found.
         </Text>
       </View>
     );
@@ -70,13 +91,17 @@ export default function ExerciseListScreen() {
           <Ionicons name="chevron-back" size={24} color={Colors.text} />
         </Pressable>
         <View style={styles.headerText}>
-          <Text style={styles.categoryName}>{category.name}</Text>
-          <Text style={styles.categorySubtitle}>{category.subtitle}</Text>
+          <Text style={styles.categoryName}>{muscleGroup.name}</Text>
+          <Text style={styles.categorySubtitle}>{muscleGroup.subtitle}</Text>
         </View>
-        <View style={[styles.colorDot, { backgroundColor: category.color }]} />
+        <View
+          style={[styles.colorDot, { backgroundColor: muscleGroup.color }]}
+        />
       </View>
 
-      <View style={[styles.accentBar, { backgroundColor: category.color }]} />
+      <View
+        style={[styles.accentBar, { backgroundColor: muscleGroup.color }]}
+      />
 
       <ScrollView
         style={styles.flex}
@@ -101,24 +126,15 @@ export default function ExerciseListScreen() {
             </Text>
           </View>
         ) : (
-          <>
-            {compound.length > 0 && (
-              <ExerciseGroup
-                title="Compound"
-                list={compound}
-                onPress={handleExercisePress}
-                onDelete={handleDelete}
-              />
-            )}
-            {accessory.length > 0 && (
-              <ExerciseGroup
-                title="Accessory"
-                list={accessory}
-                onPress={handleExercisePress}
-                onDelete={handleDelete}
-              />
-            )}
-          </>
+          grouped.map(({ cat, list }) => (
+            <ExerciseGroup
+              key={cat}
+              title={cat}
+              list={list}
+              onPress={handleExercisePress}
+              onDelete={handleDelete}
+            />
+          ))
         )}
 
         <View style={{ height: 100 }} />
@@ -133,22 +149,15 @@ function ExerciseGroup({
   onPress,
   onDelete,
 }: {
-  title: string;
+  title: ExerciseCategory;
   list: Exercise[];
   onPress: (e: Exercise) => void;
   onDelete: (e: Exercise) => void;
 }) {
-  const isCompound = title === "Compound";
+  const cfg = CAT_STYLE[title];
   return (
     <View style={styles.group}>
-      <Text
-        style={[
-          styles.groupLabel,
-          isCompound ? styles.groupLabelCompound : styles.groupLabelAccessory,
-        ]}
-      >
-        {title.toUpperCase()}
-      </Text>
+      <Text style={[styles.groupLabel, { color: cfg.text }]}>{cfg.label}</Text>
       <View style={styles.listCard}>
         {list.map((ex, idx) => (
           <React.Fragment key={ex.id}>
@@ -212,8 +221,6 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     marginBottom: 8,
   },
-  groupLabelCompound: { color: "#FF5252" },
-  groupLabelAccessory: { color: "#448AFF" },
   listCard: {
     backgroundColor: Colors.surface,
     borderRadius: 18,

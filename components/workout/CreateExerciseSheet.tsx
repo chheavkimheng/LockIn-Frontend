@@ -1,7 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
+  Alert,
   Animated,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -14,17 +18,119 @@ import {
 } from "react-native";
 import { Colors } from "../../constants/theme";
 import { useWorkoutStore } from "../../store/workoutStore";
-import { MuscleGroup } from "../../types/workout";
+import { Equipment, ExerciseCategory, MuscleGroup } from "../../types/workout";
 
 const MUSCLES: MuscleGroup[] = [
   "Chest",
   "Back",
   "Arms",
   "Shoulders",
-  "Abs",
+  "Core",
   "Legs",
+  "Full Body",
 ];
-const CATEGORIES = ["Compound", "Accessory"] as const;
+const CATEGORIES: ExerciseCategory[] = [
+  "Compound",
+  "Isolation",
+  "Bodyweight",
+  "Cardio",
+  "Mobility",
+];
+const EQUIPMENTS: Equipment[] = [
+  "Barbell",
+  "Dumbbell",
+  "Cable",
+  "Machine",
+  "Bodyweight",
+  "Other",
+];
+
+// ── Image picker helpers (mirrors useImagePicker.ts approach exactly) ─────────
+const openCamera = async (): Promise<string | null> => {
+  const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+  if (!granted) {
+    Alert.alert(
+      "Camera Permission Required",
+      "Please allow camera access in your device settings.",
+    );
+    return null;
+  }
+  const result = await ImagePicker.launchCameraAsync({
+    allowsEditing: true,
+    aspect: [16, 9],
+    quality: 0.8,
+  });
+  if (result.canceled || !result.assets[0]) return null;
+  return result.assets[0].uri;
+};
+
+const openLibrary = async (): Promise<string | null> => {
+  const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!granted) {
+    Alert.alert(
+      "Photo Library Permission Required",
+      "Please allow photo access in your device settings.",
+    );
+    return null;
+  }
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    allowsEditing: true,
+    aspect: [16, 9],
+    quality: 0.8,
+  });
+  if (result.canceled || !result.assets[0]) return null;
+  return result.assets[0].uri;
+};
+
+// Uses ActionSheetIOS on iOS, Alert on Android — same pattern as useImagePicker.ts
+const pickExerciseImage = (
+  onPicked: (uri: string) => void,
+  setLoading: (v: boolean) => void,
+) => {
+  const options = ["Take Photo", "Choose from Library", "Cancel"];
+
+  if (Platform.OS === "ios") {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options, cancelButtonIndex: 2 },
+      async (index) => {
+        setLoading(true);
+        try {
+          let uri: string | null = null;
+          if (index === 0) uri = await openCamera();
+          if (index === 1) uri = await openLibrary();
+          if (uri) onPicked(uri);
+        } finally {
+          setLoading(false);
+        }
+      },
+    );
+  } else {
+    Alert.alert("Exercise Photo", "Choose an option", [
+      {
+        text: "Take Photo",
+        onPress: async () => {
+          setLoading(true);
+          const uri = await openCamera();
+          setLoading(false);
+          if (uri) onPicked(uri);
+        },
+      },
+      {
+        text: "Choose from Library",
+        onPress: async () => {
+          setLoading(true);
+          const uri = await openLibrary();
+          setLoading(false);
+          if (uri) onPicked(uri);
+        },
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 interface Props {
   visible: boolean;
@@ -39,19 +145,20 @@ export default function CreateExerciseSheet({
 }: Props) {
   const { addCustomExercise, exercises } = useWorkoutStore();
 
-  // ── Animation: scale + fade from centre ──────────────────────────────────
   const scaleAnim = useRef(new Animated.Value(0.85)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(false);
 
   const [name, setName] = useState("");
   const [muscle, setMuscle] = useState<MuscleGroup>("Chest");
-  const [category, setCategory] = useState<"Compound" | "Accessory">(
-    "Compound",
-  );
+  const [category, setCategory] = useState<ExerciseCategory>("Compound");
+  const [equipment, setEquipment] = useState<Equipment>("Barbell");
   const [notes, setNotes] = useState("");
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageLoading, setImageLoading] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
 
+  // ── Animation ───────────────────────────────────────────────────────────────
   const show = () => {
     setMounted(true);
     scaleAnim.setValue(0.85);
@@ -98,6 +205,9 @@ export default function CreateExerciseSheet({
     setNameError(null);
     setMuscle("Chest");
     setCategory("Compound");
+    setEquipment("Barbell");
+    setImageUri(null);
+    setImageLoading(false);
   };
 
   useEffect(() => {
@@ -106,6 +216,23 @@ export default function CreateExerciseSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  // ── Image picker ────────────────────────────────────────────────────────────
+  const handleImagePress = () => {
+    pickExerciseImage((uri) => setImageUri(uri), setImageLoading);
+  };
+
+  const handleRemoveImage = () => {
+    Alert.alert("Remove Photo", "Remove this exercise photo?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => setImageUri(null),
+      },
+    ]);
+  };
+
+  // ── Save ────────────────────────────────────────────────────────────────────
   const handleSave = () => {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -124,7 +251,9 @@ export default function CreateExerciseSheet({
       name: trimmed,
       muscle,
       category,
+      equipment,
       notes: notes.trim() || undefined,
+      imageUri: imageUri ?? undefined,
     });
     onCreated?.();
     hide();
@@ -133,24 +262,19 @@ export default function CreateExerciseSheet({
   if (!mounted && !visible) return null;
 
   return (
-    // Full-screen backdrop — tap outside to dismiss
     <Animated.View style={[styles.overlay, { opacity: opacityAnim }]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => hide()} />
-
-      {/* KeyboardAvoidingView shifts the centred card up when keyboard appears */}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.kav}
         keyboardVerticalOffset={0}
       >
-        {/* Centred popup card — scales in from centre */}
         <Animated.View
           style={[styles.card, { transform: [{ scale: scaleAnim }] }]}
         >
-          {/* Header — title only; no redundant × button (dismiss = tap outside or Cancel) */}
+          {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>New Exercise</Text>
-            {/* Single × button — top right of card */}
             <Pressable style={styles.closeBtn} onPress={() => hide()}>
               <Ionicons name="close" size={20} color={Colors.textSecondary} />
             </Pressable>
@@ -162,7 +286,7 @@ export default function CreateExerciseSheet({
             contentContainerStyle={styles.content}
             bounces={false}
           >
-            {/* Exercise name */}
+            {/* Name */}
             <Text style={styles.fieldLabel}>EXERCISE NAME</Text>
             <View
               style={[styles.inputWrap, nameError ? styles.inputWrapErr : null]}
@@ -191,7 +315,7 @@ export default function CreateExerciseSheet({
               <Text style={styles.charCount}>{name.length}/100</Text>
             </View>
 
-            {/* Muscle group */}
+            {/* Muscle Group */}
             <Text style={styles.fieldLabel}>MUSCLE GROUP</Text>
             <ScrollView
               horizontal
@@ -216,28 +340,126 @@ export default function CreateExerciseSheet({
               ))}
             </ScrollView>
 
-            {/* Type */}
-            <Text style={styles.fieldLabel}>TYPE</Text>
-            <View style={styles.catRow}>
+            {/* Category */}
+            <Text style={styles.fieldLabel}>CATEGORY</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.pillScroll}
+            >
               {CATEGORIES.map((c) => (
                 <Pressable
                   key={c}
-                  style={[styles.catBtn, category === c && styles.catBtnActive]}
+                  style={[styles.pill, category === c && styles.pillActive]}
                   onPress={() => setCategory(c)}
                 >
                   <Text
                     style={[
-                      styles.catText,
-                      category === c && styles.catTextActive,
+                      styles.pillText,
+                      category === c && styles.pillTextActive,
                     ]}
                   >
                     {c}
                   </Text>
                 </Pressable>
               ))}
-            </View>
+            </ScrollView>
 
-            {/* Notes — text only; no image upload for custom exercises */}
+            {/* Equipment */}
+            <Text style={styles.fieldLabel}>EQUIPMENT</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.pillScroll}
+            >
+              {EQUIPMENTS.map((eq) => (
+                <Pressable
+                  key={eq}
+                  style={[styles.pill, equipment === eq && styles.pillActive]}
+                  onPress={() => setEquipment(eq)}
+                >
+                  <Text
+                    style={[
+                      styles.pillText,
+                      equipment === eq && styles.pillTextActive,
+                    ]}
+                  >
+                    {eq}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {/* Exercise Photo */}
+            <Text style={styles.fieldLabel}>EXERCISE PHOTO (optional)</Text>
+            {imageUri ? (
+              <View style={styles.imagePreviewWrap}>
+                <Image
+                  source={{ uri: imageUri }}
+                  style={styles.imagePreview}
+                  resizeMode="cover"
+                />
+                <View style={styles.imageActions}>
+                  <Pressable
+                    style={styles.imageActionBtn}
+                    onPress={handleImagePress}
+                  >
+                    <Ionicons
+                      name="camera-outline"
+                      size={15}
+                      color={Colors.textSecondary}
+                    />
+                    <Text style={styles.imageActionText}>Change</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.imageActionBtn, styles.imageActionRemove]}
+                    onPress={handleRemoveImage}
+                  >
+                    <Ionicons name="trash-outline" size={15} color="#FF6B6B" />
+                    <Text
+                      style={[styles.imageActionText, { color: "#FF6B6B" }]}
+                    >
+                      Remove
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <Pressable
+                style={[
+                  styles.imageUploadArea,
+                  imageLoading && styles.imageUploadAreaLoading,
+                ]}
+                onPress={handleImagePress}
+                disabled={imageLoading}
+              >
+                <View style={styles.imageUploadIcon}>
+                  {imageLoading ? (
+                    <Ionicons
+                      name="hourglass-outline"
+                      size={26}
+                      color={Colors.primary}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="camera-outline"
+                      size={26}
+                      color={Colors.primary}
+                    />
+                  )}
+                </View>
+                <Text style={styles.imageUploadTitle}>
+                  {imageLoading ? "Loading…" : "Add Photo"}
+                </Text>
+                <Text style={styles.imageUploadSub}>
+                  {imageLoading
+                    ? "Please wait"
+                    : "Tap to choose from camera or library"}
+                </Text>
+              </Pressable>
+            )}
+
+            {/* Notes */}
             <Text style={styles.fieldLabel}>NOTES & HOW-TO (optional)</Text>
             <View style={styles.notesWrap}>
               <TextInput
@@ -253,7 +475,7 @@ export default function CreateExerciseSheet({
               />
             </View>
 
-            {/* Action buttons */}
+            {/* Buttons */}
             <View style={styles.btnRow}>
               <Pressable style={styles.cancelBtn} onPress={() => hide()}>
                 <Text style={styles.cancelText}>Cancel</Text>
@@ -271,28 +493,24 @@ export default function CreateExerciseSheet({
 }
 
 const styles = StyleSheet.create({
-  // ── Full-screen semi-transparent backdrop ─────────────────────────────────
   overlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(0,0,0,0.65)",
     zIndex: 200,
-    // Centre the card
     alignItems: "center",
     justifyContent: "center",
   },
-  // KeyboardAvoidingView wraps only the card so the backdrop stays full-screen
   kav: {
     width: "100%",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
   },
-  // ── Centred card ──────────────────────────────────────────────────────────
   card: {
     width: "100%",
-    maxHeight: "100%",
+    maxHeight: "92%",
     backgroundColor: Colors.surfaceElevated,
-    borderRadius: 24, // rounded on ALL sides — not just top
+    borderRadius: 24,
     overflow: "hidden",
     shadowColor: "#000",
     shadowOpacity: 0.4,
@@ -310,9 +528,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 20, fontWeight: "900", color: Colors.text },
   closeBtn: { padding: 4 },
-
   content: { paddingHorizontal: 24, paddingBottom: 24 },
-
   fieldLabel: {
     color: Colors.textTertiary,
     fontSize: 10,
@@ -338,7 +554,6 @@ const styles = StyleSheet.create({
   },
   errorText: { color: "#FF6B6B", fontSize: 12, fontWeight: "500" },
   charCount: { color: Colors.textTertiary, fontSize: 11 },
-
   pillScroll: { marginBottom: 4 },
   pill: {
     paddingHorizontal: 16,
@@ -353,23 +568,60 @@ const styles = StyleSheet.create({
   pillText: { color: Colors.textTertiary, fontSize: 13, fontWeight: "700" },
   pillTextActive: { color: Colors.text },
 
-  catRow: { flexDirection: "row", gap: 12 },
-  catBtn: {
-    flex: 1,
-    paddingVertical: 13,
+  // ── Image ─────────────────────────────────────────────────────────────────
+  imageUploadArea: {
+    height: 110,
     borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.primary + "55",
+    borderStyle: "dashed",
     backgroundColor: Colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  imageUploadAreaLoading: {
+    opacity: 0.6,
+  },
+  imageUploadIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 15,
+    backgroundColor: Colors.primary + "18",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  imageUploadTitle: { color: Colors.primary, fontSize: 14, fontWeight: "800" },
+  imageUploadSub: { color: Colors.textTertiary, fontSize: 12 },
+  imagePreviewWrap: {
+    borderRadius: 14,
+    overflow: "hidden",
     borderWidth: 1.5,
     borderColor: Colors.border,
+  },
+  imagePreview: { width: "100%", height: 160 },
+  imageActions: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  imageActionBtn: {
+    flex: 1,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
+    backgroundColor: Colors.surface,
   },
-  catBtnActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+  imageActionRemove: { borderLeftWidth: 1, borderLeftColor: Colors.border },
+  imageActionText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: "700",
   },
-  catText: { color: Colors.textTertiary, fontSize: 13, fontWeight: "700" },
-  catTextActive: { color: Colors.text, fontWeight: "800" },
 
+  // ── Notes & buttons ───────────────────────────────────────────────────────
   notesWrap: {
     backgroundColor: Colors.surface,
     borderRadius: 14,
@@ -380,7 +632,6 @@ const styles = StyleSheet.create({
     minHeight: 80,
   },
   notesInput: { color: Colors.text, fontSize: 14, lineHeight: 20 },
-
   btnRow: { flexDirection: "row", gap: 12, marginTop: 24 },
   cancelBtn: {
     flex: 1,

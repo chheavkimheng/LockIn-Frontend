@@ -7,25 +7,25 @@ import {
   Text,
   View,
 } from "react-native";
-import { WorkoutCategory } from "../../constants/workoutData";
+import { MuscleGroupCard } from "../../constants/workoutData";
 
 // ─── Category image map ───────────────────────────────────────────────────────
 // Place images in: assets/images/workout/categories/
-// Uncomment the matching line once you add the image file.
 const CATEGORY_IMAGES: Record<string, any> = {
   chest: require("../../assets/images/workout/categories/chest.jpg"),
   back: require("../../assets/images/workout/categories/back.jpg"),
   arms: require("../../assets/images/workout/categories/arms.jpg"),
   shoulders: require("../../assets/images/workout/categories/shoulders.jpg"),
-  abs: require("../../assets/images/workout/categories/abs.jpg"),
+  core: require("../../assets/images/workout/categories/core.jpg"),
   legs: require("../../assets/images/workout/categories/legs.jpg"),
+  fullbody: require("../../assets/images/workout/categories/fullbody.jpg"),
 };
 
 const CARD_HEIGHT = 150;
 
 interface Props {
-  category: WorkoutCategory;
-  onPress: (category: WorkoutCategory) => void;
+  category: MuscleGroupCard;
+  onPress: (category: MuscleGroupCard) => void;
 }
 
 export default function ExerciseCategoryCard({ category, onPress }: Props) {
@@ -33,9 +33,6 @@ export default function ExerciseCategoryCard({ category, onPress }: Props) {
   const image = CATEGORY_IMAGES[category.imageName];
 
   return (
-    // Use a plain View with explicit height so the image can fill it correctly.
-    // Animated.View only wraps the scale — it does NOT set height, which caused
-    // absoluteFillObject to not work on the inner Image.
     <View style={styles.wrapper}>
       <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
         <Pressable
@@ -55,31 +52,19 @@ export default function ExerciseCategoryCard({ category, onPress }: Props) {
           }
           onPress={() => onPress(category)}
         >
-          {/* ── Background layer ────────────────────────────────────────────
-              The image fills the full card using absolute positioning with
-              explicit top/left/right/bottom = 0 AND width/height = '100%'.
-              This is more reliable than StyleSheet.absoluteFillObject inside
-              an Animated.View because RN needs both offset AND dimension hints.
-          ─────────────────────────────────────────────────────────────────── */}
           {image ? (
-            // IMAGE — add file to assets/images/workout/categories/{imageName}.jpg
             <Image source={image} style={styles.bgImage} resizeMode="cover" />
           ) : (
-            // Solid colour fallback until the image file is added
             <View
               style={[styles.bgFallback, { backgroundColor: category.color }]}
             />
           )}
 
-          {/* Colour tint matching the card's theme colour */}
           <View
             style={[styles.tint, { backgroundColor: category.color + "B0" }]}
           />
-
-          {/* Bottom-gradient darkening so text is always readable */}
           <View style={styles.darkGradient} />
 
-          {/* Text */}
           <View style={styles.textBlock}>
             <Text style={styles.name}>{category.name}</Text>
             <Text style={styles.subtitle}>{category.subtitle}</Text>
@@ -91,25 +76,14 @@ export default function ExerciseCategoryCard({ category, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  // Outer plain View gives the block its height — Animated.View inherits it
   wrapper: {
     height: CARD_HEIGHT,
     borderRadius: 16,
-    overflow: "hidden", // clips the image to the rounded corners
+    overflow: "hidden",
     marginBottom: 12,
   },
-  // Animated.View fills the wrapper
-  card: {
-    width: "100%",
-    height: "100%",
-  },
-  // Pressable fills the card
-  pressable: {
-    width: "100%",
-    height: "100%",
-  },
-  // Image — absolute, all four sides pinned, plus explicit 100% dimensions
-  // Both are needed: offsets tell it where to start, dimensions tell it how big to be
+  card: { width: "100%", height: "100%" },
+  pressable: { width: "100%", height: "100%" },
   bgImage: {
     position: "absolute",
     top: 0,

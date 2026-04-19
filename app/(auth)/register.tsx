@@ -1,9 +1,11 @@
 // RegisterScreen.tsx
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import React, { useRef, useState } from "react";
 import {
+  Alert,
   Animated,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,6 +18,28 @@ import {
 } from "react-native";
 import { Colors } from "../../constants/theme";
 import { register } from "../../services/auth";
+
+WebBrowser.maybeCompleteAuthSession();
+
+// ─── OAuth config ─────────────────────────────────────────────────────────────
+// Replace these with your actual client IDs / redirect URIs
+const GOOGLE_AUTH_URL =
+  "https://accounts.google.com/o/oauth2/v2/auth?" +
+  new URLSearchParams({
+    client_id: "YOUR_GOOGLE_CLIENT_ID",
+    redirect_uri: "YOUR_REDIRECT_URI",
+    response_type: "token",
+    scope: "openid email profile",
+  }).toString();
+
+const FACEBOOK_AUTH_URL =
+  "https://www.facebook.com/dialog/oauth?" +
+  new URLSearchParams({
+    client_id: "YOUR_FACEBOOK_APP_ID",
+    redirect_uri: "YOUR_REDIRECT_URI",
+    response_type: "token",
+    scope: "email,public_profile",
+  }).toString();
 
 // ─── Validation helpers ───────────────────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -168,29 +192,72 @@ export default function RegisterScreen() {
     const hasError = FIELDS.some((f) => newErrors[f]);
     if (hasError) return;
     if (!agreedToTerms) {
-      alert("You must agree to the Terms of Service");
+      Alert.alert("Terms Required", "You must agree to the Terms of Service.");
       return;
     }
 
     try {
       await register(fullName, email, password);
-      // ── Redirect to onboarding welcome screen ──
       router.replace("/onboarding/welcome");
     } catch (error: any) {
       console.error(error);
-      alert(error.message || "Registration failed");
+      Alert.alert(
+        "Registration Failed",
+        error.message || "Something went wrong.",
+      );
+    }
+  };
+
+  const handleGoogleSignup = async (): Promise<void> => {
+    try {
+      const result = await WebBrowser.openAuthSessionAsync(
+        GOOGLE_AUTH_URL,
+        "YOUR_REDIRECT_URI",
+      );
+      if (result.type === "success") {
+        // TODO: Exchange token with your backend
+        console.log("Google auth result:", result.url);
+        router.replace("/onboarding/welcome");
+      }
+    } catch (error: any) {
+      Alert.alert(
+        "Google Sign-Up Failed",
+        error.message || "Something went wrong.",
+      );
+    }
+  };
+
+  const handleFacebookSignup = async (): Promise<void> => {
+    try {
+      const result = await WebBrowser.openAuthSessionAsync(
+        FACEBOOK_AUTH_URL,
+        "YOUR_REDIRECT_URI",
+      );
+      if (result.type === "success") {
+        // TODO: Exchange token with your backend
+        console.log("Facebook auth result:", result.url);
+        router.replace("/onboarding/welcome");
+      }
+    } catch (error: any) {
+      Alert.alert(
+        "Facebook Sign-Up Failed",
+        error.message || "Something went wrong.",
+      );
     }
   };
 
   const showErr = (field: FieldKey): string | null =>
     touched[field] ? errors[field] : null;
 
+  const getIconColor = (field: FieldKey) => {
+    if (showErr(field)) return "#FF5A5A";
+    if (focusedField === field) return Colors.primary;
+    return Colors.textTertiary;
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
-
-      <View style={styles.blobTop} />
-      <View style={styles.blobBottom} />
 
       <KeyboardAvoidingView
         style={styles.inner}
@@ -211,11 +278,7 @@ export default function RegisterScreen() {
               radius: 21,
             }}
           >
-            <Image
-              source={require("../../assets/images/back.png")}
-              style={styles.backArrowImg}
-              resizeMode="contain"
-            />
+            <Ionicons name="chevron-back" size={22} color={Colors.text} />
           </Pressable>
 
           {/* Header */}
@@ -254,7 +317,11 @@ export default function RegisterScreen() {
                   showErr("fullName") && styles.inputBoxError,
                 ]}
               >
-                <Text style={styles.inputIcon}>👤</Text>
+                <Ionicons
+                  name="person-outline"
+                  size={18}
+                  color={getIconColor("fullName")}
+                />
                 <TextInput
                   style={styles.input}
                   placeholder="Jane Doe"
@@ -272,7 +339,7 @@ export default function RegisterScreen() {
               </View>
               {showErr("fullName") && (
                 <View style={styles.errorRow}>
-                  <Text style={styles.errorIcon}>⚠</Text>
+                  <Ionicons name="warning-outline" size={13} color="#FF5A5A" />
                   <Text style={styles.errorText}>{errors.fullName}</Text>
                 </View>
               )}
@@ -288,7 +355,11 @@ export default function RegisterScreen() {
                   showErr("email") && styles.inputBoxError,
                 ]}
               >
-                <Text style={styles.inputIcon}>✉</Text>
+                <Ionicons
+                  name="mail-outline"
+                  size={18}
+                  color={getIconColor("email")}
+                />
                 <TextInput
                   style={styles.input}
                   placeholder="you@example.com"
@@ -307,7 +378,7 @@ export default function RegisterScreen() {
               </View>
               {showErr("email") && (
                 <View style={styles.errorRow}>
-                  <Text style={styles.errorIcon}>⚠</Text>
+                  <Ionicons name="warning-outline" size={13} color="#FF5A5A" />
                   <Text style={styles.errorText}>{errors.email}</Text>
                 </View>
               )}
@@ -323,7 +394,11 @@ export default function RegisterScreen() {
                   showErr("password") && styles.inputBoxError,
                 ]}
               >
-                <Text style={styles.inputIcon}>🔒</Text>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color={getIconColor("password")}
+                />
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
@@ -339,14 +414,16 @@ export default function RegisterScreen() {
                   selectionColor={Colors.primary}
                 />
                 <Pressable onPress={() => setShowPassword(!showPassword)}>
-                  <Text style={styles.eyeIcon}>
-                    {showPassword ? "🙈" : "👁"}
-                  </Text>
+                  <Ionicons
+                    name={showPassword ? "eye-off-outline" : "eye-outline"}
+                    size={18}
+                    color={Colors.textTertiary}
+                  />
                 </Pressable>
               </View>
               {showErr("password") && (
                 <View style={styles.errorRow}>
-                  <Text style={styles.errorIcon}>⚠</Text>
+                  <Ionicons name="warning-outline" size={13} color="#FF5A5A" />
                   <Text style={styles.errorText}>{errors.password}</Text>
                 </View>
               )}
@@ -367,7 +444,11 @@ export default function RegisterScreen() {
                   showErr("confirmPassword") && styles.inputBoxError,
                 ]}
               >
-                <Text style={styles.inputIcon}>🔒</Text>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color={getIconColor("confirmPassword")}
+                />
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
@@ -386,14 +467,18 @@ export default function RegisterScreen() {
                 <Pressable
                   onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                 >
-                  <Text style={styles.eyeIcon}>
-                    {showConfirmPassword ? "🙈" : "👁"}
-                  </Text>
+                  <Ionicons
+                    name={
+                      showConfirmPassword ? "eye-off-outline" : "eye-outline"
+                    }
+                    size={18}
+                    color={Colors.textTertiary}
+                  />
                 </Pressable>
               </View>
               {showErr("confirmPassword") && (
                 <View style={styles.errorRow}>
-                  <Text style={styles.errorIcon}>⚠</Text>
+                  <Ionicons name="warning-outline" size={13} color="#FF5A5A" />
                   <Text style={styles.errorText}>{errors.confirmPassword}</Text>
                 </View>
               )}
@@ -410,7 +495,9 @@ export default function RegisterScreen() {
                   agreedToTerms && styles.checkboxChecked,
                 ]}
               >
-                {agreedToTerms && <Text style={styles.checkmark}>✓</Text>}
+                {agreedToTerms && (
+                  <Ionicons name="checkmark" size={14} color={Colors.text} />
+                )}
               </View>
               <Text style={styles.termsText}>
                 I agree to the{" "}
@@ -453,19 +540,16 @@ export default function RegisterScreen() {
             </View>
 
             <View style={styles.socialRow}>
-              <Pressable
-                style={styles.socialBtn}
-                onPress={() => console.log("Google signup")}
-              >
-                <Text style={styles.socialIcon}>G</Text>
+              <Pressable style={styles.socialBtn} onPress={handleGoogleSignup}>
+                <Ionicons name="logo-google" size={18} color={Colors.text} />
                 <Text style={styles.socialLabel}>Google</Text>
               </Pressable>
               <Pressable
                 style={styles.socialBtn}
-                onPress={() => console.log("Apple signup")}
+                onPress={handleFacebookSignup}
               >
-                <Text style={styles.socialIcon}></Text>
-                <Text style={styles.socialLabel}>Apple</Text>
+                <Ionicons name="logo-facebook" size={18} color={Colors.text} />
+                <Text style={styles.socialLabel}>Facebook</Text>
               </Pressable>
             </View>
 
@@ -484,24 +568,6 @@ export default function RegisterScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
-  blobTop: {
-    position: "absolute",
-    top: -80,
-    right: -80,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: Colors.primaryMuted + "40",
-  },
-  blobBottom: {
-    position: "absolute",
-    bottom: -100,
-    left: -60,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: Colors.primaryMuted + "25",
-  },
   inner: { flex: 1 },
   scrollContent: { paddingHorizontal: 28, paddingTop: 60, paddingBottom: 40 },
   backBtn: {
@@ -573,21 +639,18 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceElevated,
   },
   inputBoxError: { borderColor: "#FF5A5A", backgroundColor: "#FF5A5A10" },
-  inputIcon: { fontSize: 16 },
   input: {
     flex: 1,
     color: Colors.text,
     fontSize: 15,
     fontWeight: "500",
   },
-  eyeIcon: { fontSize: 16, paddingLeft: 8 },
   errorRow: {
     flexDirection: "row",
     alignItems: "center",
     marginTop: 6,
     gap: 6,
   },
-  errorIcon: { fontSize: 12, color: "#FF5A5A" },
   errorText: {
     flex: 1,
     color: "#FF5A5A",
@@ -623,7 +686,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
-  checkmark: { color: Colors.text, fontSize: 13, fontWeight: "800" },
   termsText: {
     flex: 1,
     color: Colors.textSecondary,
@@ -670,7 +732,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  socialIcon: { color: Colors.text, fontSize: 16, fontWeight: "800" },
   socialLabel: { color: Colors.text, fontSize: 14, fontWeight: "600" },
   loginRow: { flexDirection: "row", justifyContent: "center" },
   loginHint: { color: Colors.textSecondary, fontSize: 14 },
@@ -680,5 +741,4 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     textDecorationLine: "underline",
   },
-  backArrowImg: { width: 20, height: 20 },
 });
