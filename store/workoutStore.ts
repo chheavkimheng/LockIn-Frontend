@@ -1,3 +1,13 @@
+/**
+ * workoutStore.ts — updated to inject progressive overload data
+ *
+ * Changes from original:
+ *  - makeSessionExercise now accepts optional lastPerformance + suggestion
+ *  - startTemplateSession and startRepeatSession look up SAMPLE data
+ *    (replace with API data from WorkoutExerciseResponse when backend is ready)
+ *  - SetRow now accepts defaultWeight/defaultReps props (pre-fill from suggestion)
+ */
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -6,12 +16,15 @@ import {
   DEFAULT_TEMPLATES,
   MUSCLE_COLORS,
 } from "../constants/workoutData";
+import { getLastPerformance, getSuggestion } from "../services/sampleData";
 import {
   ActiveSession,
   CompletedWorkout,
   Equipment,
   Exercise,
+  LastPerformance,
   MuscleGroup,
+  ProgressionSuggestion,
   SessionExercise,
   SetEntry,
   WorkoutTemplate,
@@ -28,12 +41,18 @@ const makeSet = (): SetEntry => ({
   logged: false,
 });
 
-const makeSessionExercise = (exercise: Exercise): SessionExercise => ({
+const makeSessionExercise = (
+  exercise: Exercise,
+  lastPerformance?: LastPerformance,
+  suggestion?: ProgressionSuggestion,
+): SessionExercise => ({
   exerciseId: exercise.id,
   exercise,
   sets: [makeSet(), makeSet(), makeSet()],
   collapsed: false,
   notes: "",
+  lastPerformance,
+  suggestion,
 });
 
 const calcVolume = (exercises: SessionExercise[]) =>
@@ -50,7 +69,7 @@ const calcVolume = (exercises: SessionExercise[]) =>
 const calcTotalSets = (exercises: SessionExercise[]) =>
   exercises.reduce((t, ex) => t + ex.sets.filter((s) => s.logged).length, 0);
 
-// ─── Merge helper ─────────────────────────────────────────────────────────────
+// ─── Merge helpers ────────────────────────────────────────────────────────────
 const mergeExercises = (persisted: Exercise[]): Exercise[] => {
   const customExercises = persisted.filter((e) => e.custom === true);
   const defaultIds = new Set(DEFAULT_EXERCISES.map((e) => e.id));
@@ -58,9 +77,6 @@ const mergeExercises = (persisted: Exercise[]): Exercise[] => {
   return [...safeCustom, ...DEFAULT_EXERCISES];
 };
 
-// Re-apply DEFAULT_TEMPLATES to keep exerciseIds/colors current, but
-// preserve the user's `favorite` flag so it survives app restarts.
-// Custom (user-created) templates are kept as-is.
 const mergeTemplates = (persisted: WorkoutTemplate[]): WorkoutTemplate[] => {
   const customTemplates = persisted.filter((t) => t.custom === true);
   const persistedMap = new Map(persisted.map((t) => [t.id, t]));
@@ -78,7 +94,6 @@ interface WorkoutStore {
   activeSession: ActiveSession | null;
   completedWorkouts: CompletedWorkout[];
 
-  // Library
   addCustomExercise: (data: {
     name: string;
     muscle: MuscleGroup;
@@ -105,7 +120,6 @@ interface WorkoutStore {
   toggleTemplateFavorite: (id: string) => void;
   updateTemplateLastUsed: (id: string) => void;
 
-  // Session
   startBlankSession: () => void;
   startTemplateSession: (templateId: string) => void;
   startRepeatSession: () => void;
@@ -206,6 +220,9 @@ export const useWorkoutStore = create<WorkoutStore>()(
           },
         }),
 
+      // ── startTemplateSession: injects lastPerformance + suggestion ──────────
+      // When backend is ready, replace getSuggestion/getLastPerformance calls
+      // with data from POST /api/workouts/from-template/{id} response.
       startTemplateSession: (templateId) => {
         const { templates, exercises } = get();
         const template = templates.find((t) => t.id === templateId);
@@ -213,7 +230,13 @@ export const useWorkoutStore = create<WorkoutStore>()(
         const sessionExs = template.exerciseIds
           .map((eid) => exercises.find((e) => e.id === eid))
           .filter((e): e is Exercise => !!e)
-          .map(makeSessionExercise);
+          .map((ex) =>
+            makeSessionExercise(
+              ex,
+              getLastPerformance(ex.name),
+              getSuggestion(ex.name),
+            ),
+          );
         set({
           activeSession: {
             id: makeId(),
@@ -226,6 +249,7 @@ export const useWorkoutStore = create<WorkoutStore>()(
         get().updateTemplateLastUsed(templateId);
       },
 
+      // ── startRepeatSession: also injects overload data ────────────────────
       startRepeatSession: () => {
         const { completedWorkouts, exercises } = get();
         if (!completedWorkouts.length) return;
@@ -233,7 +257,13 @@ export const useWorkoutStore = create<WorkoutStore>()(
         const sessionExs = last.exercises
           .map((se) => exercises.find((e) => e.id === se.exerciseId))
           .filter((e): e is Exercise => !!e)
-          .map(makeSessionExercise);
+          .map((ex) =>
+            makeSessionExercise(
+              ex,
+              getLastPerformance(ex.name),
+              getSuggestion(ex.name),
+            ),
+          );
         set({
           activeSession: {
             id: makeId(),
@@ -279,7 +309,11 @@ export const useWorkoutStore = create<WorkoutStore>()(
             ...activeSession,
             exercises: [
               ...activeSession.exercises,
-              makeSessionExercise(exercise),
+              makeSessionExercise(
+                exercise,
+                getLastPerformance(exercise.name),
+                getSuggestion(exercise.name),
+              ),
             ],
           },
         });

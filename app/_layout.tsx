@@ -10,20 +10,15 @@ Notifications.setNotificationHandler({
       notification.request.content.title?.includes("Rest over");
 
     return {
-      // ❌ Hide rest timer notification (you already show modal)
-      // ✅ Show other notifications (e.g. daily reminder)
       shouldShowAlert: !isRestTimer,
       shouldPlaySound: !isRestTimer,
       shouldSetBadge: false,
-
-      // ✅ Required in newer Expo versions
       shouldShowBanner: !isRestTimer,
       shouldShowList: !isRestTimer,
     };
   },
 });
 
-// ✅ Run once when app starts
 function useAppNotificationSetup() {
   useEffect(() => {
     setupRestTimerNotificationChannel();
@@ -31,7 +26,6 @@ function useAppNotificationSetup() {
 }
 
 export default function RootLayout() {
-  // ✅ Initialize notification system
   useAppNotificationSetup();
 
   return (

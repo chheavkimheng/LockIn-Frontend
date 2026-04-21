@@ -31,7 +31,7 @@ export interface Exercise {
   color: string;
   custom: boolean;
   notes?: string;
-  imageUri?: string; // local URI for custom exercise photo
+  imageUri?: string;
 }
 
 export interface SetEntry {
@@ -43,12 +43,52 @@ export interface SetEntry {
   loggedAt?: number;
 }
 
+// ─── Progressive Overload Types ───────────────────────────────────────────────
+
+export type ProgressTrend =
+  | "IMPROVING"
+  | "STABLE"
+  | "DECLINING"
+  | "INSUFFICIENT_DATA";
+
+export interface LastPerformanceSet {
+  setNumber: number;
+  weightKg: number;
+  reps: number;
+}
+
+/**
+ * The user's performance from the most recent session containing this exercise.
+ * Mirrors the `lastPerformance` field from WorkoutExerciseResponse.
+ */
+export interface LastPerformance {
+  date: string; // "YYYY-MM-DD"
+  sets: LastPerformanceSet[];
+}
+
+/**
+ * AI-generated training suggestion for the upcoming set.
+ * Mirrors the `suggestion` field from WorkoutExerciseResponse.
+ */
+export interface ProgressionSuggestion {
+  suggestedWeightKg: number;
+  suggestedReps: number;
+  trend: ProgressTrend;
+  reasoning: string; // human-readable explanation
+}
+
+// ─── Session Types ────────────────────────────────────────────────────────────
+
 export interface SessionExercise {
   exerciseId: string;
   exercise: Exercise;
   sets: SetEntry[];
   collapsed: boolean;
   notes: string;
+  /** Populated when starting from a template or repeat session */
+  lastPerformance?: LastPerformance;
+  /** Auto-generated suggestion based on progressive overload algorithm */
+  suggestion?: ProgressionSuggestion;
 }
 
 export interface WorkoutTemplate {
@@ -56,9 +96,9 @@ export interface WorkoutTemplate {
   name: string;
   exerciseIds: string[];
   color: string;
-  estimatedDuration: string; // e.g. "45 min"
+  estimatedDuration: string;
   favorite: boolean;
-  custom: boolean; // true = user-created; false = built-in default
+  custom: boolean;
   createdAt: number;
   lastUsed?: number;
 }

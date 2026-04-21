@@ -15,6 +15,7 @@ import ActiveExerciseCard from "../components/workout/ActiveExerciseCard";
 import ExercisePickerSheet from "../components/workout/ExercisePickerSheet";
 import RestTimerModal from "../components/workout/RestTimerModal";
 import { Colors } from "../constants/theme";
+import { useAutoSave } from "../hooks/useAutoSave";
 import { useWorkoutStore } from "../store/workoutStore";
 
 // ─── Session Timer Hook ───────────────────────────────────────────────────────
@@ -41,11 +42,12 @@ function useSessionTimer(startedAt: number) {
 export default function ActiveSessionScreen() {
   const { activeSession, discardSession, finishSession } = useWorkoutStore();
   const [showPicker, setShowPicker] = useState(false);
-
-  // RestTimerModal manages its own internal timer — we only control visibility
   const [restTimerVisible, setRestTimerVisible] = useState(false);
 
   const sessionTime = useSessionTimer(activeSession?.startedAt ?? Date.now());
+
+  // ✅ Auto-save every 30 seconds — crash recovery
+  useAutoSave();
 
   // Guard: if no session, go back
   useEffect(() => {
@@ -133,6 +135,15 @@ export default function ActiveSessionScreen() {
             <Text style={styles.statsText}>
               {totalLogged}/{totalSets} sets
             </Text>
+            {/* Auto-save indicator */}
+            <View style={styles.autoSaveBadge}>
+              <Ionicons
+                name="cloud-outline"
+                size={10}
+                color={Colors.textTertiary}
+              />
+              <Text style={styles.autoSaveText}>auto-saving</Text>
+            </View>
           </View>
         </View>
         <Pressable style={styles.menuBtn} onPress={handleSessionMenu}>
@@ -194,7 +205,6 @@ export default function ActiveSessionScreen() {
           ))
         )}
 
-        {/* Add exercise button */}
         {activeSession.exercises.length > 0 && (
           <Pressable
             style={styles.addExBtn}
@@ -242,7 +252,6 @@ export default function ActiveSessionScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   flex: { flex: 1 },
-
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -272,25 +281,29 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.5,
   },
-  statsText: {
-    color: Colors.textTertiary,
-    fontSize: 13,
-    fontWeight: "500",
+  statsText: { color: Colors.textTertiary, fontSize: 13, fontWeight: "500" },
+  autoSaveBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
+  autoSaveText: { color: Colors.textTertiary, fontSize: 9, fontWeight: "600" },
   menuBtn: { padding: 4 },
-
   totalProgressTrack: {
     height: 2,
     backgroundColor: Colors.surface,
-    marginHorizontal: 0,
   },
   totalProgressFill: {
     height: "100%",
     backgroundColor: Colors.primary,
   },
-
   scrollContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
-
   emptySession: { alignItems: "center", paddingVertical: 64, gap: 10 },
   emptyTitle: { color: Colors.text, fontSize: 18, fontWeight: "800" },
   emptySubtitle: { color: Colors.textSecondary, fontSize: 13 },
@@ -315,7 +328,6 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 1.5,
   },
-
   addExBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -334,7 +346,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 1.5,
   },
-
   bottomBar: {
     flexDirection: "row",
     gap: 12,

@@ -21,6 +21,9 @@ interface SetRowProps {
   // This prevents the store from updating on every character → stops page re-renders mid-typing.
   onUpdate: (field: "weight" | "reps" | "rir", value: string) => void;
   onDelete: () => void;
+  // Pre-fill first set with suggestion values (user can still edit freely)
+  defaultWeight?: string;
+  defaultReps?: string;
 }
 
 export default function SetRow({
@@ -30,14 +33,18 @@ export default function SetRow({
   onUnlog,
   onUpdate,
   onDelete,
+  defaultWeight,
+  defaultReps,
 }: SetRowProps) {
   const [showDelete, setShowDelete] = useState(false);
 
   // ── LOCAL state for inputs (does NOT touch the store while typing) ────────
   // The component is mounted with key={set.id} in the parent, so this local state
   // is correctly initialized per set and never stale.
-  const [localWeight, setLocalWeight] = useState(set.weight);
-  const [localReps, setLocalReps] = useState(set.reps);
+  const [localWeight, setLocalWeight] = useState(
+    set.weight || defaultWeight || "",
+  );
+  const [localReps, setLocalReps] = useState(set.reps || defaultReps || "");
   const [localRir, setLocalRir] = useState(set.rir);
 
   // ── Animated values — kept on SEPARATE Animated.View nodes ───────────────

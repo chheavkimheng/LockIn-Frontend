@@ -11,7 +11,9 @@ import {
 import { Colors } from "../../constants/theme";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { SessionExercise } from "../../types/workout";
+import LastPerformanceBanner from "./LastPerformanceBanner";
 import SetRow from "./SetRow";
+import SuggestionCard from "./SuggestionCard";
 
 interface Props {
   sessionExercise: SessionExercise;
@@ -24,7 +26,8 @@ export default function ActiveExerciseCard({
   exerciseIndex,
   onLogSet,
 }: Props) {
-  const { exercise, sets, collapsed, notes } = sessionExercise;
+  const { exercise, sets, collapsed, notes, suggestion, lastPerformance } =
+    sessionExercise;
   const {
     toggleExerciseCollapsed,
     addSet,
@@ -46,14 +49,9 @@ export default function ActiveExerciseCard({
       friction: 9,
       useNativeDriver: false,
     }).start();
-    // collapseAnim is a stable ref — intentionally excluded from deps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collapsed]);
 
-  // Use a fixed large outputRange instead of sets.length * 68 + 130.
-  // The dynamic value caused the interpolation to be recreated on every
-  // render (e.g. when a set is logged), which the Animated system would
-  // detect as a changed node and trigger setState → infinite re-render loop.
   const contentMaxHeight = collapseAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [0, 2000],
@@ -63,10 +61,9 @@ export default function ActiveExerciseCard({
     <View style={styles.card}>
       <View style={[styles.accentBar, { backgroundColor: exercise.color }]} />
 
-      {/* Header */}
+      {/* ── Header ── */}
       <View style={styles.header}>
         <Pressable onPress={() => toggleExerciseCollapsed(exerciseIndex)}>
-          {/* Colored box with initials — no invalid icon */}
           <View
             style={[
               styles.iconCircle,
@@ -88,6 +85,40 @@ export default function ActiveExerciseCard({
             <Text style={styles.metaText}>
               {loggedCount}/{sets.length} sets
             </Text>
+            {/* Trend badge in header when collapsed */}
+            {collapsed && suggestion && (
+              <View
+                style={[
+                  styles.headerTrendBadge,
+                  {
+                    backgroundColor:
+                      suggestion.trend === "IMPROVING"
+                        ? "#2ECC7118"
+                        : suggestion.trend === "DECLINING"
+                          ? "#E74C3C18"
+                          : "#F39C1218",
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={
+                    suggestion.trend === "IMPROVING"
+                      ? "trending-up"
+                      : suggestion.trend === "DECLINING"
+                        ? "trending-down"
+                        : "remove"
+                  }
+                  size={9}
+                  color={
+                    suggestion.trend === "IMPROVING"
+                      ? "#2ECC71"
+                      : suggestion.trend === "DECLINING"
+                        ? "#E74C3C"
+                        : "#F39C12"
+                  }
+                />
+              </View>
+            )}
           </View>
           <View style={styles.progressTrack}>
             <View
@@ -126,10 +157,22 @@ export default function ActiveExerciseCard({
         </View>
       </View>
 
-      {/* Collapsible sets */}
+      {/* ── Collapsible content ── */}
       <Animated.View
         style={{ maxHeight: contentMaxHeight, overflow: "hidden" }}
       >
+        {/* ── Last Performance Banner ── */}
+        {lastPerformance && lastPerformance.sets.length > 0 && (
+          <LastPerformanceBanner
+            lastPerformance={lastPerformance}
+            exerciseColor={exercise.color}
+          />
+        )}
+
+        {/* ── Suggestion Card ── */}
+        {suggestion && <SuggestionCard suggestion={suggestion} />}
+
+        {/* ── Set column headers ── */}
         <View style={styles.setHeaders}>
           <View style={{ width: 32 }} />
           <Text
@@ -156,6 +199,17 @@ export default function ActiveExerciseCard({
             <SetRow
               set={set}
               index={idx}
+              // Pre-fill first set with suggested values (user can override)
+              defaultWeight={
+                idx === 0 && suggestion && !set.logged
+                  ? String(suggestion.suggestedWeightKg)
+                  : undefined
+              }
+              defaultReps={
+                idx === 0 && suggestion && !set.logged
+                  ? String(suggestion.suggestedReps)
+                  : undefined
+              }
               onLog={() => {
                 logSet(exerciseIndex, set.id);
                 onLogSet(set.id);
@@ -169,7 +223,7 @@ export default function ActiveExerciseCard({
           </React.Fragment>
         ))}
 
-        {/* Notes */}
+        {/* ── Notes ── */}
         <View style={styles.notesWrap}>
           <Ionicons
             name="document-text-outline"
@@ -186,7 +240,7 @@ export default function ActiveExerciseCard({
           />
         </View>
 
-        {/* Add set */}
+        {/* ── Add set ── */}
         <Pressable
           style={styles.addSetBtn}
           onPress={() => addSet(exerciseIndex)}
@@ -222,6 +276,14 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   metaText: { color: Colors.textTertiary, fontSize: 11, fontWeight: "500" },
   metaDot: { color: Colors.textTertiary, fontSize: 11 },
+  headerTrendBadge: {
+    width: 16,
+    height: 16,
+    borderRadius: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 2,
+  },
   progressTrack: {
     height: 3,
     borderRadius: 2,
@@ -241,6 +303,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     backgroundColor: Colors.surfaceElevated,
+    marginTop: 8,
   },
   setHeaderText: {
     color: Colors.textTertiary,

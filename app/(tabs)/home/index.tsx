@@ -1,97 +1,84 @@
+/**
+ * (tabs)/home/index.tsx
+ *
+ * Home screen — matches the app screenshot.
+ *
+ * Sections:
+ *   1. Greeting + avatar
+ *   2. Animated circular ring chart (4 metrics: streak, workouts, volume, avg time)
+ *   3. Three workout start modes: blank, from template, last session
+ *   4. Favourite Templates (FavoriteTemplates component)
+ *   5. Weekly Volume bar chart (from completedWorkouts)
+ */
+
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef } from "react";
 import {
-    Animated,
-    Dimensions,
-    Easing,
-    Pressable,
-    SafeAreaView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    View,
+  Animated,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import FavoriteTemplates from "../../../components/home/Favoritetemplates";
-import QuickStartSheet from "../../../components/home/Quickstartsheet";
 import { ProfileAvatar } from "../../../components/profile/ProfileAvatar";
-import TemplateConfirmSheet from "../../../components/workout/TemplateConfirmSheet";
+import SessionRecoveryModal from "../../../components/workout/SessionRecoveryModal";
 import { Colors } from "../../../constants/theme";
+import {
+  SAMPLE_DASHBOARD,
+  SAMPLE_SESSIONS,
+  accentFor,
+  fmtDuration,
+  fmtRelativeDate,
+  fmtVolume,
+  iconFor,
+} from "../../../services/sampleData";
+import { useProfileStore } from "../../../store/profileStore";
 import { useWorkoutStore } from "../../../store/workoutStore";
-import { WorkoutTemplate } from "../../../types/workout";
 
-const { width } = Dimensions.get("window");
+// ─── Ring chart geometry ──────────────────────────────────────────────────────
+const RING_SIZE = 220;
+const RING_CENTER = RING_SIZE / 2;
+const NUM_SEGS = 80;
+const SEG_W = 4;
+const SEG_H = 14;
+const SEG_TOP = 8;
+const PIVOT = RING_CENTER - (SEG_TOP + SEG_H / 2);
+const SEG_LEFT = RING_CENTER - SEG_W / 2;
 
-// ─── Ring dimensions ──────────────────────────────────────────────────────────
-const RING_SIZE = Math.min(width * 0.68, 270);
-const RING_THICK = 14;
-const INNER_SIZE = RING_SIZE - RING_THICK * 2 - 14;
-
-// ─── Segment colors ───────────────────────────────────────────────────────────
-const SEG = {
-  streak: "#FF6B35",
-  workouts: "#4D9FFF",
-  volume: Colors.primary,
-  avgTime: "#4DFFB4",
-};
-
-const WEEK_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
-
-const ACCENT_POOL = [
-  "#FF6B35",
-  "#4D9FFF",
-  Colors.primary,
-  "#4DFFB4",
-  "#FF4D9F",
-  "#FFB84D",
-];
-
-// ─── Sample Data ──────────────────────────────────────────────────────────────
-const SAMPLE_STATS = {
-  streak: 7,
-  workoutsThisMonth: 18,
-  totalVolumeKg: 24600,
-  avgSessionMinutes: 48,
-};
-
-const SAMPLE_WEEKLY = [
-  { day: "MON", volume: 2870 },
-  { day: "TUE", volume: 1950 },
-  { day: "WED", volume: 3400 },
-  { day: "THU", volume: 1200 },
-  { day: "FRI", volume: 3800 },
-  { day: "SAT", volume: 2400 },
-  { day: "SUN", volume: 4100 },
-];
-
-const SAMPLE_RECENT = [
+// 4 metrics each get ~90° of the ring, with small gaps
+const RING_METRICS = [
   {
-    id: "1",
-    name: "Push Day",
-    dateLabel: "Today",
-    durationMinutes: 47,
-    volumeKg: 3240,
-    sets: 18,
+    key: "streak",
+    color: "#FF6B35",
+    label: "STREAK",
+    icon: "flame-outline" as const,
   },
   {
-    id: "2",
-    name: "Leg Day",
-    dateLabel: "Yesterday",
-    durationMinutes: 58,
-    volumeKg: 4100,
-    sets: 22,
+    key: "workouts",
+    color: "#4D9FFF",
+    label: "WORKOUTS",
+    icon: "barbell-outline" as const,
   },
   {
-    id: "3",
-    name: "Pull Day",
-    dateLabel: "Mon",
-    durationMinutes: 42,
-    volumeKg: 2870,
-    sets: 16,
+    key: "volume",
+    color: "#009B8E",
+    label: "VOLUME",
+    icon: "trending-up-outline" as const,
+  },
+  {
+    key: "avgTime",
+    color: "#4DFFB4",
+    label: "AVG TIME",
+    icon: "time-outline" as const,
   },
 ];
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 function getGreeting(): string {
   const h = new Date().getHours();
   if (h < 12) return "GOOD MORNING";
@@ -99,518 +86,524 @@ function getGreeting(): string {
   return "GOOD EVENING";
 }
 
-function fmtVolume(kg: number): string {
-  if (kg >= 1000) return `${(kg / 1000).toFixed(1)}k`;
-  return `${kg}`;
+// ─── Weekly volume data from completed workouts ───────────────────────────────
+function buildWeeklyVolume(
+  completedWorkouts: { startedAt: number; totalVolume: number }[],
+): { day: string; vol: number }[] {
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const result = days.map((day) => ({ day, vol: 0 }));
+  const now = new Date();
+  const startOfWeek = new Date(now);
+  startOfWeek.setDate(now.getDate() - now.getDay());
+  startOfWeek.setHours(0, 0, 0, 0);
+
+  completedWorkouts.forEach((w) => {
+    const d = new Date(w.startedAt);
+    if (d >= startOfWeek) {
+      result[d.getDay()].vol += w.totalVolume;
+    }
+  });
+  return result;
 }
 
-function accentFor(name: string): string {
-  let h = 0;
-  for (const c of name) h = (h << 5) - h + c.charCodeAt(0);
-  return ACCENT_POOL[Math.abs(h) % ACCENT_POOL.length];
+// ─── Ring segment component ───────────────────────────────────────────────────
+function RingChart({
+  metrics,
+}: {
+  metrics: { value: number; max: number; color: string }[];
+}) {
+  // Each metric gets 1/4 of the ring (80 segs → 20 each), with 2-seg gap
+  const SEGS_PER = Math.floor(NUM_SEGS / 4) - 1; // 19 filled segs per metric
+
+  return (
+    <View
+      style={{
+        width: RING_SIZE,
+        height: RING_SIZE,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {Array.from({ length: NUM_SEGS }, (_, i) => {
+        const quadrant = Math.floor(i / (NUM_SEGS / 4));
+        const posInQuad = i % (NUM_SEGS / 4);
+        const isGap = posInQuad >= SEGS_PER;
+        const metric = metrics[quadrant];
+        const pct = Math.min(1, metric.value / metric.max);
+        const active = !isGap && posInQuad < Math.floor(pct * SEGS_PER);
+        const angleDeg = (i / NUM_SEGS) * 360;
+
+        return (
+          <View
+            key={i}
+            style={{
+              position: "absolute",
+              width: SEG_W,
+              height: SEG_H,
+              top: SEG_TOP,
+              left: SEG_LEFT,
+              borderRadius: SEG_W / 2,
+              backgroundColor: active ? metric.color : Colors.border,
+              opacity: active ? 1 : 0.25,
+              transform: [
+                { translateY: PIVOT },
+                { rotate: `${angleDeg}deg` },
+                { translateY: -PIVOT },
+              ],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
 }
 
-function iconFor(name: string): keyof typeof Ionicons.glyphMap {
-  const l = name.toLowerCase();
-  if (l.includes("push") || l.includes("chest") || l.includes("press"))
-    return "barbell";
-  if (l.includes("pull") || l.includes("back") || l.includes("row"))
-    return "fitness";
-  if (l.includes("leg") || l.includes("squat")) return "walk";
-  if (l.includes("core") || l.includes("ab")) return "body";
-  if (l.includes("run") || l.includes("cardio")) return "bicycle";
-  if (l.includes("full") || l.includes("total")) return "barbell";
-  return "barbell";
-}
+// ─── Screen ───────────────────────────────────────────────────────────────────
+export default function HomeScreen() {
+  const { profile } = useProfileStore();
+  const {
+    templates,
+    exercises,
+    completedWorkouts,
+    startBlankSession,
+    startRepeatSession,
+  } = useWorkoutStore();
+  const hasLastSession = completedWorkouts.length > 0;
 
-// ─── Animated Stats Ring ──────────────────────────────────────────────────────
-function StatsRing() {
-  const spinAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const mountAnim = useRef(new Animated.Value(0)).current;
+  const weeklyVol = useMemo(
+    () => buildWeeklyVolume(completedWorkouts),
+    [completedWorkouts],
+  );
+  const weeklyMax = Math.max(...weeklyVol.map((d) => d.vol), 1);
 
-  useEffect(() => {
-    Animated.spring(mountAnim, {
+  // Recent activity — use real completed workouts if available, else sample data
+  const recentSessions = useMemo(() => {
+    if (completedWorkouts.length > 0) {
+      // Convert CompletedWorkout → WorkoutSession shape for display
+      return [...completedWorkouts]
+        .sort((a, b) => b.startedAt - a.startedAt)
+        .slice(0, 4)
+        .map((w) => ({
+          id: parseInt(w.id) || Math.random(),
+          name: w.name,
+          date: new Date(w.startedAt).toISOString().slice(0, 10),
+          durationMinutes: Math.round(w.durationSeconds / 60),
+          totalVolumeKg: w.totalVolume,
+          totalSets: w.totalSets,
+          exercises: w.exercises.map((ex) => ex.exercise.name),
+        }));
+    }
+    return SAMPLE_SESSIONS.slice(0, 4);
+  }, [completedWorkouts]);
+
+  // Animated scale for START button
+  const btnScale = useRef(new Animated.Value(1)).current;
+  const pressIn = () =>
+    Animated.spring(btnScale, { toValue: 0.97, useNativeDriver: true }).start();
+  const pressOut = () =>
+    Animated.spring(btnScale, {
       toValue: 1,
-      friction: 7,
-      tension: 60,
+      friction: 5,
       useNativeDriver: true,
     }).start();
 
-    Animated.loop(
-      Animated.timing(spinAnim, {
-        toValue: 1,
-        duration: 14000,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    ).start();
+  const handleStartBlank = useCallback(() => {
+    startBlankSession();
+    router.push("/active-session");
+  }, [startBlankSession]);
 
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.022,
-          duration: 2600,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 2600,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    ).start();
-  }, [pulseAnim, spinAnim, mountAnim]);
+  const handleLastSession = useCallback(() => {
+    startRepeatSession();
+    router.push("/active-session");
+  }, [startRepeatSession]);
 
-  const spinRotate = spinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
-  });
-  const mountScale = mountAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.82, 1],
-  });
+  const handleStartTemplate = useCallback(() => {
+    router.push("/(tabs)/workout");
+  }, []);
 
-  const ringItems = [
+  const handleTemplatePress = useCallback((template: any) => {
+    // Navigate to workout tab where TemplateConfirmSheet will handle it
+    router.push("/(tabs)/workout");
+  }, []);
+
+  // Ring metrics — capped at reasonable maxes so ring looks good
+  const ringMetrics = [
     {
-      icon: "flame" as const,
-      label: "STREAK",
-      value: `${SAMPLE_STATS.streak}d`,
-      color: SEG.streak,
+      value: SAMPLE_DASHBOARD.currentStreak,
+      max: 30,
+      color: RING_METRICS[0].color,
     },
     {
-      icon: "barbell" as const,
-      label: "WORKOUTS",
-      value: `${SAMPLE_STATS.workoutsThisMonth}`,
-      color: SEG.workouts,
+      value: SAMPLE_DASHBOARD.monthlyWorkoutCount,
+      max: 20,
+      color: RING_METRICS[1].color,
     },
     {
-      icon: "trending-up" as const,
-      label: "VOLUME",
-      value: fmtVolume(SAMPLE_STATS.totalVolumeKg),
-      color: SEG.volume,
+      value: SAMPLE_DASHBOARD.monthlyVolumeKg / 1000,
+      max: 150,
+      color: RING_METRICS[2].color,
     },
     {
-      icon: "time" as const,
-      label: "AVG TIME",
-      value: `${SAMPLE_STATS.avgSessionMinutes}m`,
-      color: SEG.avgTime,
+      value: SAMPLE_DASHBOARD.avgDurationSeconds / 60,
+      max: 90,
+      color: RING_METRICS[3].color,
     },
   ];
 
-  return (
-    <Animated.View
-      style={[
-        ringStyles.wrapper,
-        { opacity: mountAnim, transform: [{ scale: mountScale }] },
-      ]}
-    >
-      <View style={ringStyles.ringContainer}>
-        <Animated.View
-          style={[
-            ringStyles.ringPulseWrap,
-            { transform: [{ scale: pulseAnim }] },
-          ]}
-        >
-          <View
-            style={[
-              ringStyles.ring,
-              {
-                borderTopColor: SEG.streak,
-                borderRightColor: SEG.workouts,
-                borderBottomColor: SEG.volume,
-                borderLeftColor: SEG.avgTime,
-              },
-            ]}
-          />
-          <Animated.View
-            style={[
-              ringStyles.shimmer,
-              { transform: [{ rotate: spinRotate }] },
-            ]}
-          />
-        </Animated.View>
+  const firstName = profile?.name?.split(" ")[0] ?? "Athlete";
 
-        <View style={ringStyles.inner}>
-          <View style={ringStyles.statsGrid}>
-            {ringItems.map((item) => (
-              <View key={item.label} style={ringStyles.statCell}>
+  return (
+    <SafeAreaView style={styles.safe}>
+      <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
+
+      {/* ── Session recovery modal (shown if app crashed during workout) ── */}
+      <SessionRecoveryModal />
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── Greeting ── */}
+        <View style={styles.greetingRow}>
+          <View style={styles.greetingLeft}>
+            <Text style={styles.greetingLabel}>{getGreeting()}</Text>
+            <Text style={styles.greetingName}>{firstName}</Text>
+            <Text style={styles.greetingSubtitle}>Ready to lock in today?</Text>
+          </View>
+          <Pressable
+            onPress={() => router.push("/profile/view")}
+            style={styles.avatarBtn}
+          >
+            <ProfileAvatar
+              name={profile?.name ?? "A"}
+              imageUri={profile?.profilePicture ?? null}
+              size={48}
+            />
+          </Pressable>
+        </View>
+
+        {/* ── Ring chart ── */}
+        <View style={styles.ringSection}>
+          <View style={styles.ringOuter}>
+            <RingChart metrics={ringMetrics} />
+
+            {/* Center metrics grid */}
+            <View style={styles.ringCenter} pointerEvents="none">
+              <View style={styles.metricsGrid}>
+                {[
+                  {
+                    icon: RING_METRICS[0].icon,
+                    color: RING_METRICS[0].color,
+                    value: `${SAMPLE_DASHBOARD.currentStreak}d`,
+                    label: "STREAK",
+                  },
+                  {
+                    icon: RING_METRICS[1].icon,
+                    color: RING_METRICS[1].color,
+                    value: `${SAMPLE_DASHBOARD.monthlyWorkoutCount}`,
+                    label: "WORKOUTS",
+                  },
+                  {
+                    icon: RING_METRICS[2].icon,
+                    color: RING_METRICS[2].color,
+                    value: fmtVolume(SAMPLE_DASHBOARD.monthlyVolumeKg),
+                    label: "VOLUME",
+                  },
+                  {
+                    icon: RING_METRICS[3].icon,
+                    color: RING_METRICS[3].color,
+                    value: fmtDuration(SAMPLE_DASHBOARD.avgDurationSeconds),
+                    label: "AVG TIME",
+                  },
+                ].map((m) => (
+                  <View key={m.label} style={styles.metricItem}>
+                    <View
+                      style={[
+                        styles.metricIcon,
+                        { backgroundColor: m.color + "20" },
+                      ]}
+                    >
+                      <Ionicons name={m.icon} size={13} color={m.color} />
+                    </View>
+                    <Text style={styles.metricValue}>{m.value}</Text>
+                    <Text style={styles.metricLabel}>{m.label}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+
+          {/* Legend */}
+          <View style={styles.legend}>
+            {RING_METRICS.map((m) => (
+              <View key={m.key} style={styles.legendItem}>
                 <View
-                  style={[
-                    ringStyles.statIconBg,
-                    { backgroundColor: item.color + "22" },
-                  ]}
-                >
-                  <Ionicons name={item.icon} size={12} color={item.color} />
-                </View>
-                <Text style={ringStyles.statValue}>{item.value}</Text>
-                <Text style={ringStyles.statLabel}>{item.label}</Text>
+                  style={[styles.legendDot, { backgroundColor: m.color }]}
+                />
+                <Text style={styles.legendLabel}>{m.label}</Text>
               </View>
             ))}
           </View>
         </View>
-      </View>
 
-      <View style={ringStyles.legend}>
-        {ringItems.map((item) => (
-          <View key={item.label} style={ringStyles.legendItem}>
-            <View
-              style={[ringStyles.legendDot, { backgroundColor: item.color }]}
-            />
-            <Text style={ringStyles.legendText}>{item.label}</Text>
-          </View>
-        ))}
-      </View>
-    </Animated.View>
-  );
-}
-
-// ─── Weekly Volume Chart ──────────────────────────────────────────────────────
-function WeeklyChart() {
-  const todayIdx = (new Date().getDay() + 6) % 7;
-  const maxVol = Math.max(...SAMPLE_WEEKLY.map((d) => d.volume));
-
-  return (
-    <View style={chartStyles.card}>
-      <View style={chartStyles.bars}>
-        {WEEK_LABELS.map((day, i) => {
-          const vol = SAMPLE_WEEKLY[i]?.volume ?? 0;
-          const pct = vol / maxVol;
-          const isToday = i === todayIdx;
-          return (
-            <View key={i} style={chartStyles.barCol}>
-              <View style={chartStyles.barTrack}>
-                <View
-                  style={[
-                    chartStyles.bar,
-                    {
-                      height: `${Math.max(pct * 100, 5)}%` as any,
-                      backgroundColor: isToday
-                        ? Colors.primary
-                        : Colors.primary + "55",
-                    },
-                  ]}
-                />
-              </View>
-              <Text
-                style={[
-                  chartStyles.dayLabel,
-                  isToday && chartStyles.dayLabelActive,
-                ]}
-              >
-                {day}
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-      <View style={chartStyles.footer}>
-        <Text style={chartStyles.footerStat}>
-          Peak:{" "}
-          <Text style={{ color: Colors.primary }}>
-            {Math.max(...SAMPLE_WEEKLY.map((d) => d.volume)).toLocaleString()}{" "}
-            kg
-          </Text>
-        </Text>
-        <Text style={chartStyles.footerStat}>
-          Avg:{" "}
-          <Text style={{ color: Colors.textSecondary }}>
-            {Math.round(
-              SAMPLE_WEEKLY.reduce((s, d) => s + d.volume, 0) /
-                SAMPLE_WEEKLY.length,
-            ).toLocaleString()}{" "}
-            kg
-          </Text>
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-// ─── Activity Row ─────────────────────────────────────────────────────────────
-function ActivityRow({
-  item,
-  isLast,
-  onPress,
-}: {
-  item: (typeof SAMPLE_RECENT)[0];
-  isLast: boolean;
-  onPress: () => void;
-}) {
-  const color = accentFor(item.name);
-  const icon = iconFor(item.name);
-  const volStr =
-    item.volumeKg >= 1000
-      ? `${(item.volumeKg / 1000).toFixed(1)}k kg`
-      : `${item.volumeKg} kg`;
-  const meta = [
-    item.dateLabel,
-    `${item.durationMinutes} min`,
-    `${item.sets} sets`,
-  ].join("  ·  ");
-
-  return (
-    <>
-      <Pressable style={actStyles.row} onPress={onPress}>
-        <View style={[actStyles.accentBar, { backgroundColor: color }]} />
-        <View style={[actStyles.iconBox, { backgroundColor: color + "20" }]}>
-          <Ionicons name={icon} size={18} color={color} />
-        </View>
-        <View style={actStyles.info}>
-          <Text style={actStyles.name} numberOfLines={1}>
-            {item.name}
-          </Text>
-          <Text style={actStyles.meta}>{meta}</Text>
-        </View>
-        <Text style={[actStyles.volume, { color }]}>{volStr}</Text>
-        <Ionicons
-          name="chevron-forward"
-          size={14}
-          color={Colors.textTertiary}
-        />
-      </Pressable>
-      {!isLast && <View style={actStyles.divider} />}
-    </>
-  );
-}
-
-// ─── Home Screen ──────────────────────────────────────────────────────────────
-export default function HomeScreen() {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(18)).current;
-
-  // Store
-  const exercises = useWorkoutStore((s) => s.exercises);
-  const templates = useWorkoutStore((s) => s.templates);
-  const completedWorkouts = useWorkoutStore((s) => s.completedWorkouts);
-  const startRepeatSession = useWorkoutStore((s) => s.startRepeatSession);
-
-  // Sheet state
-  const [showQuickStart, setShowQuickStart] = useState(false);
-  const [confirmTemplate, setConfirmTemplate] =
-    useState<WorkoutTemplate | null>(null);
-  const startTemplateSession = useWorkoutStore((s) => s.startTemplateSession);
-
-  const hasLastSession = completedWorkouts.length > 0;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 460,
-        useNativeDriver: true,
-      }),
-      Animated.spring(slideAnim, {
-        toValue: 0,
-        friction: 9,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [fadeAnim, slideAnim]);
-
-  const handleRepeatLast = () => {
-    if (!hasLastSession) return;
-    startRepeatSession();
-    router.push("/active-session" as any);
-  };
-
-  const handleTemplateConfirm = () => {
-    if (!confirmTemplate) return;
-    startTemplateSession(confirmTemplate.id);
-    router.push("/active-session" as any);
-    setConfirmTemplate(null);
-  };
-
-  return (
-    <View style={styles.root}>
-      <StatusBar barStyle="light-content" />
-      <SafeAreaView style={styles.safe}>
-        <Animated.ScrollView
-          style={{ flex: 1, opacity: fadeAnim }}
-          contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* ── Header ── */}
-          <Animated.View
-            style={[styles.header, { transform: [{ translateY: slideAnim }] }]}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>{getGreeting()}</Text>
-              <Text style={styles.name}>Kimheng</Text>
-              <Text style={styles.sub}>Ready to lock in today?</Text>
-            </View>
-            <Pressable
-              onPress={() => router.push("/profile" as any)}
-              style={styles.avatarBtn}
-            >
-              <ProfileAvatar name="Kimheng" imageUri={null} size={48} />
-            </Pressable>
-          </Animated.View>
-
-          {/* ── Stats Ring ── */}
-          <StatsRing />
-
-          {/* ── Quick Start Workout (blank session) ── */}
+        {/* ── Primary CTA ── */}
+        <Animated.View style={{ transform: [{ scale: btnScale }] }}>
           <Pressable
             style={styles.startBtn}
-            onPress={() => setShowQuickStart(true)}
+            onPressIn={pressIn}
+            onPressOut={pressOut}
+            onPress={handleStartBlank}
           >
-            {/* dumbbell instead of flash */}
             <Ionicons name="barbell" size={20} color="#fff" />
             <Text style={styles.startBtnText}>START WORKOUT</Text>
           </Pressable>
+        </Animated.View>
 
-          {/* ── Secondary Actions ── */}
-          <View style={styles.secondaryRow}>
-            {/* Start with Template */}
-            <Pressable
-              style={styles.secBtn}
-              onPress={() => router.push("/(tabs)/workout" as any)}
+        {/* ── Secondary start modes ── */}
+        <View style={styles.secondaryRow}>
+          <Pressable style={styles.secondaryBtn} onPress={handleStartTemplate}>
+            <Ionicons
+              name="copy-outline"
+              size={16}
+              color={Colors.textSecondary}
+            />
+            <Text style={styles.secondaryBtnText}>Start with Template</Text>
+          </Pressable>
+          <Pressable
+            style={[
+              styles.secondaryBtn,
+              !hasLastSession && styles.secondaryBtnDisabled,
+            ]}
+            onPress={hasLastSession ? handleLastSession : undefined}
+          >
+            <Ionicons
+              name="refresh-outline"
+              size={16}
+              color={
+                hasLastSession ? Colors.textSecondary : Colors.textTertiary
+              }
+            />
+            <Text
+              style={[
+                styles.secondaryBtnText,
+                !hasLastSession && { color: Colors.textTertiary },
+              ]}
             >
-              <Ionicons
-                name="copy-outline"
-                size={15}
-                color={Colors.textSecondary}
-              />
-              <Text style={styles.secBtnText}>Start with Template</Text>
-            </Pressable>
+              Last Session
+            </Text>
+          </Pressable>
+        </View>
 
-            {/* Last Session — repeats last workout */}
-            <Pressable
-              style={[styles.secBtn, !hasLastSession && styles.secBtnDisabled]}
-              onPress={handleRepeatLast}
-              disabled={!hasLastSession}
-            >
-              <Ionicons
-                name="refresh-outline"
-                size={15}
-                color={
-                  hasLastSession ? Colors.textSecondary : Colors.textTertiary
-                }
-              />
-              <Text
-                style={[
-                  styles.secBtnText,
-                  !hasLastSession && styles.secBtnTextDisabled,
-                ]}
-              >
-                Last Session
+        {/* ── Favourite Templates ── */}
+        <FavoriteTemplates
+          templates={templates}
+          exercises={exercises}
+          onPress={handleTemplatePress}
+        />
+
+        {/* ── Weekly Volume chart ── */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionLabel}>WEEKLY VOLUME</Text>
+          <Pressable onPress={() => router.push("/(tabs)/progress")}>
+            <Text style={styles.sectionLink}>Details ›</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.weeklyCard}>
+          <View style={styles.weeklyChart}>
+            {weeklyVol.map((d) => {
+              const pct = d.vol / weeklyMax;
+              const isToday =
+                d.day ===
+                ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][
+                  new Date().getDay()
+                ];
+              return (
+                <View key={d.day} style={styles.weeklyBarCol}>
+                  <View style={styles.weeklyBarTrack}>
+                    <View
+                      style={[
+                        styles.weeklyBarFill,
+                        {
+                          height: `${Math.max(pct * 100, 4)}%` as any,
+                          backgroundColor: isToday
+                            ? Colors.primary
+                            : Colors.primary + "55",
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.weeklyDayLabel,
+                      isToday && { color: Colors.primary, fontWeight: "700" },
+                    ]}
+                  >
+                    {d.day}
+                  </Text>
+                  {d.vol > 0 && (
+                    <Text style={styles.weeklyVolLabel}>
+                      {fmtVolume(d.vol)}
+                    </Text>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+
+          {weeklyVol.every((d) => d.vol === 0) && (
+            <View style={styles.weeklyEmpty}>
+              <Text style={styles.weeklyEmptyText}>
+                Complete a workout this week to see your volume
               </Text>
-            </Pressable>
-          </View>
-
-          {/* ── Favourite Templates ── */}
-          <FavoriteTemplates
-            templates={templates}
-            exercises={exercises}
-            onPress={(t) => setConfirmTemplate(t)}
-          />
-
-          {/* ── Weekly Volume ── */}
-          <View style={styles.section}>
-            <View style={styles.sectionRow}>
-              <Text style={styles.sectionTitle}>WEEKLY VOLUME</Text>
-              <Pressable onPress={() => router.push("/(tabs)/progress" as any)}>
-                <Text style={styles.sectionLink}>Details ›</Text>
-              </Pressable>
             </View>
-            <WeeklyChart />
-          </View>
+          )}
+        </View>
 
-          {/* ── Recent Activity ── */}
-          <View style={[styles.section, { marginBottom: 40 }]}>
-            <View style={styles.sectionRow}>
-              <Text style={styles.sectionTitle}>RECENT ACTIVITY</Text>
-              <Pressable onPress={() => router.push("/(tabs)/progress" as any)}>
-                <Text style={styles.sectionLink}>See all ›</Text>
-              </Pressable>
+        {/* ── Recent Activity ── */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionLabel}>RECENT ACTIVITY</Text>
+          <Pressable onPress={() => router.push("/(tabs)/progress")}>
+            <Text style={styles.sectionLink}>See all ›</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.recentCard}>
+          {recentSessions.length === 0 ? (
+            <View style={styles.recentEmpty}>
+              <Ionicons
+                name="barbell-outline"
+                size={28}
+                color={Colors.textTertiary}
+              />
+              <Text style={styles.recentEmptyText}>
+                No workouts yet — start your first session!
+              </Text>
             </View>
-            <View style={actStyles.card}>
-              {SAMPLE_RECENT.map((item, i) => (
-                <ActivityRow
-                  key={item.id}
-                  item={item}
-                  isLast={i === SAMPLE_RECENT.length - 1}
-                  onPress={() => router.push("/(tabs)/progress" as any)}
-                />
-              ))}
-            </View>
-          </View>
-        </Animated.ScrollView>
-      </SafeAreaView>
+          ) : (
+            recentSessions.map((session, i) => {
+              const color = accentFor(session.name);
+              const icon = iconFor(session.name);
+              const isLast = i === recentSessions.length - 1;
+              return (
+                <View key={session.id}>
+                  <View style={styles.recentRow}>
+                    {/* Icon */}
+                    <View
+                      style={[
+                        styles.recentIconBox,
+                        { backgroundColor: color + "20" },
+                      ]}
+                    >
+                      <Ionicons name={icon} size={18} color={color} />
+                    </View>
 
-      {/* ── Quick Start Sheet ── */}
-      <QuickStartSheet
-        visible={showQuickStart}
-        onClose={() => setShowQuickStart(false)}
-      />
+                    {/* Info */}
+                    <View style={styles.recentInfo}>
+                      <Text style={styles.recentName} numberOfLines={1}>
+                        {session.name}
+                      </Text>
+                      <Text style={styles.recentMeta}>
+                        {fmtRelativeDate(session.date)} ·{" "}
+                        {session.durationMinutes} min · {session.totalSets} sets
+                      </Text>
+                      <Text style={styles.recentExercises} numberOfLines={1}>
+                        {session.exercises.slice(0, 3).join("  ·  ")}
+                        {session.exercises.length > 3
+                          ? `  +${session.exercises.length - 3}`
+                          : ""}
+                      </Text>
+                    </View>
 
-      {/* ── Template Confirm Sheet (from favourites) ── */}
-      <TemplateConfirmSheet
-        visible={!!confirmTemplate}
-        template={confirmTemplate}
-        exercises={exercises}
-        onConfirm={handleTemplateConfirm}
-        onClose={() => setConfirmTemplate(null)}
-      />
-    </View>
+                    {/* Volume */}
+                    <View style={styles.recentRight}>
+                      <Text style={[styles.recentVol, { color }]}>
+                        {fmtVolume(session.totalVolumeKg)} kg
+                      </Text>
+                      <View
+                        style={[
+                          styles.recentAccentBar,
+                          { backgroundColor: color },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                  {!isLast && <View style={styles.recentDivider} />}
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        <View style={{ height: Platform.OS === "ios" ? 120 : 100 }} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-// ─── Ring Styles ──────────────────────────────────────────────────────────────
-const ringStyles = StyleSheet.create({
-  wrapper: { alignItems: "center", marginTop: 4, marginBottom: 20 },
-  ringContainer: {
+// ─── Styles ───────────────────────────────────────────────────────────────────
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: Colors.background },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === "ios" ? 8 : 16,
+  },
+
+  // ── Greeting ──
+  greetingRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    marginBottom: 24,
+  },
+  greetingLeft: { flex: 1 },
+  greetingLabel: {
+    color: Colors.primary,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 2,
+    marginBottom: 2,
+  },
+  greetingName: {
+    color: Colors.text,
+    fontSize: 32,
+    fontWeight: "900",
+    letterSpacing: -0.5,
+    lineHeight: 36,
+  },
+  greetingSubtitle: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+    fontWeight: "400",
+    marginTop: 4,
+  },
+  avatarBtn: { marginTop: 4 },
+
+  // ── Ring ──
+  ringSection: { alignItems: "center", marginBottom: 24 },
+  ringOuter: {
     width: RING_SIZE,
     height: RING_SIZE,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 14,
   },
-  ringPulseWrap: {
+  ringCenter: {
     position: "absolute",
-    width: RING_SIZE,
-    height: RING_SIZE,
+    width: 140,
+    height: 140,
     alignItems: "center",
     justifyContent: "center",
   },
-  ring: {
-    position: "absolute",
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
-    borderWidth: RING_THICK,
-  },
-  shimmer: {
-    position: "absolute",
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
-    borderWidth: RING_THICK,
-    borderColor: "transparent",
-    borderTopColor: "rgba(255,255,255,0.20)",
-    borderRightColor: "rgba(255,255,255,0.07)",
-  },
-  inner: {
-    width: INNER_SIZE,
-    height: INNER_SIZE,
-    borderRadius: INNER_SIZE / 2,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  statsGrid: {
+  metricsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    width: INNER_SIZE - 12,
+    width: 136,
+    gap: 8,
     justifyContent: "center",
-    gap: 12,
   },
-  statCell: { width: (INNER_SIZE - 48) / 2, alignItems: "center", gap: 2 },
-  statIconBg: {
+  metricItem: { alignItems: "center", width: 58, gap: 2 },
+  metricIcon: {
     width: 26,
     height: 26,
     borderRadius: 8,
@@ -618,13 +611,13 @@ const ringStyles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 2,
   },
-  statValue: {
+  metricValue: {
     color: Colors.text,
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "900",
     letterSpacing: -0.5,
   },
-  statLabel: {
+  metricLabel: {
     color: Colors.textTertiary,
     fontSize: 8,
     fontWeight: "700",
@@ -632,121 +625,20 @@ const ringStyles = StyleSheet.create({
   },
   legend: {
     flexDirection: "row",
-    gap: 14,
-    marginTop: 14,
+    gap: 16,
     flexWrap: "wrap",
     justifyContent: "center",
   },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
   legendDot: { width: 7, height: 7, borderRadius: 4 },
-  legendText: {
+  legendLabel: {
     color: Colors.textTertiary,
     fontSize: 10,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-  },
-});
-
-// ─── Chart Styles ─────────────────────────────────────────────────────────────
-const chartStyles = StyleSheet.create({
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 16,
-  },
-  bars: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    height: 120,
-    gap: 6,
-    marginBottom: 12,
-  },
-  barCol: {
-    flex: 1,
-    alignItems: "center",
-    height: "100%",
-    gap: 6,
-    justifyContent: "flex-end",
-  },
-  barTrack: { flex: 1, width: "100%", justifyContent: "flex-end" },
-  bar: { width: "100%", borderRadius: 5 },
-  dayLabel: { color: Colors.textTertiary, fontSize: 10, fontWeight: "600" },
-  dayLabelActive: { color: Colors.primary, fontWeight: "800" },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    paddingTop: 10,
-  },
-  footerStat: { color: Colors.textTertiary, fontSize: 11, fontWeight: "600" },
-});
-
-// ─── Activity Styles ──────────────────────────────────────────────────────────
-const actStyles = StyleSheet.create({
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    gap: 12,
-  },
-  accentBar: { width: 3, height: 36, borderRadius: 2 },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  info: { flex: 1 },
-  name: {
-    color: Colors.text,
-    fontSize: 14,
     fontWeight: "700",
-    marginBottom: 3,
+    letterSpacing: 1,
   },
-  meta: { color: Colors.textTertiary, fontSize: 11 },
-  volume: { fontSize: 13, fontWeight: "800" },
-  divider: { height: 1, backgroundColor: Colors.border, marginLeft: 69 },
-});
 
-// ─── Main Styles ──────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.background },
-  safe: { flex: 1 },
-  scroll: { paddingTop: 18, paddingBottom: 110, paddingHorizontal: 20 },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 6,
-  },
-  eyebrow: {
-    color: Colors.primary,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 2.5,
-    marginBottom: 5,
-  },
-  name: {
-    color: Colors.text,
-    fontSize: 28,
-    fontWeight: "900",
-    letterSpacing: -0.5,
-    marginBottom: 4,
-  },
-  sub: { color: Colors.textSecondary, fontSize: 13 },
-  avatarBtn: { marginTop: 4 },
+  // ── Start Workout ──
   startBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -754,22 +646,24 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: Colors.primary,
     borderRadius: 18,
-    paddingVertical: 18,
+    paddingVertical: 19,
     marginBottom: 12,
     shadowColor: Colors.primary,
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.45,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 5 },
     elevation: 10,
   },
   startBtnText: {
     color: "#fff",
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "900",
-    letterSpacing: 3,
+    letterSpacing: 2,
   },
-  secondaryRow: { flexDirection: "row", gap: 10, marginBottom: 26 },
-  secBtn: {
+
+  // ── Secondary modes ──
+  secondaryRow: { flexDirection: "row", gap: 10, marginBottom: 28 },
+  secondaryBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -777,25 +671,154 @@ const styles = StyleSheet.create({
     gap: 7,
     backgroundColor: Colors.surface,
     borderRadius: 14,
-    paddingVertical: 13,
     borderWidth: 1,
     borderColor: Colors.border,
+    paddingVertical: 14,
   },
-  secBtnDisabled: { opacity: 0.45 },
-  secBtnText: { color: Colors.textSecondary, fontSize: 13, fontWeight: "600" },
-  secBtnTextDisabled: { color: Colors.textTertiary },
-  section: { marginBottom: 24 },
-  sectionRow: {
+  secondaryBtnDisabled: { opacity: 0.5 },
+  secondaryBtnText: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+
+  // ── Section header ──
+  sectionHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
-  sectionTitle: {
+  sectionLabel: {
     color: Colors.textTertiary,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 2,
   },
-  sectionLink: { color: Colors.primary, fontSize: 12, fontWeight: "700" },
+  sectionLink: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+
+  // ── Weekly chart ──
+  weeklyCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 16,
+    marginBottom: 28, // ← spacing before Recent Activity
+  },
+  weeklyChart: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    height: 160, // ← increased from 100
+    gap: 6,
+  },
+  weeklyBarCol: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+  },
+  weeklyBarTrack: {
+    flex: 1,
+    width: "100%",
+    justifyContent: "flex-end",
+    borderRadius: 6,
+    overflow: "hidden",
+  },
+  weeklyBarFill: {
+    width: "100%",
+    borderRadius: 6,
+    minHeight: 4,
+  },
+  weeklyDayLabel: {
+    color: Colors.textTertiary,
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  weeklyVolLabel: {
+    color: Colors.textTertiary,
+    fontSize: 8,
+    fontWeight: "600",
+  },
+  weeklyEmpty: {
+    paddingTop: 12,
+    alignItems: "center",
+  },
+  weeklyEmptyText: {
+    color: Colors.textTertiary,
+    fontSize: 12,
+    textAlign: "center",
+  },
+
+  // ── Recent Activity ──
+  recentCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: "hidden",
+  },
+  recentEmpty: {
+    alignItems: "center",
+    paddingVertical: 32,
+    gap: 10,
+    paddingHorizontal: 20,
+  },
+  recentEmptyText: {
+    color: Colors.textTertiary,
+    fontSize: 13,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  recentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 12,
+  },
+  recentIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  recentInfo: { flex: 1 },
+  recentName: {
+    color: Colors.text,
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 2,
+  },
+  recentMeta: {
+    color: Colors.textTertiary,
+    fontSize: 11,
+    marginBottom: 2,
+  },
+  recentExercises: {
+    color: Colors.textTertiary,
+    fontSize: 10,
+  },
+  recentRight: {
+    alignItems: "flex-end",
+    gap: 5,
+  },
+  recentVol: {
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  recentAccentBar: {
+    width: 28,
+    height: 3,
+    borderRadius: 2,
+  },
+  recentDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginLeft: 66,
+  },
 });
