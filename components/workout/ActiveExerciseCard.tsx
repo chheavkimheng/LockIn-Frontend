@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Colors } from "../../constants/theme";
 import { useWorkoutStore } from "../../store/workoutStore";
-import { SessionExercise } from "../../types/workout";
+import { ExerciseCategory, SessionExercise } from "../../types/workout";
 import LastPerformanceBanner from "./LastPerformanceBanner";
 import SetRow from "./SetRow";
 import SuggestionCard from "./SuggestionCard";
@@ -18,7 +18,9 @@ import SuggestionCard from "./SuggestionCard";
 interface Props {
   sessionExercise: SessionExercise;
   exerciseIndex: number;
-  onLogSet: (setId: string) => void;
+  // category is passed so active-session.tsx can look up the correct rest time
+  // from preferences.restTimes[category] without needing to re-read the exercise.
+  onLogSet: (category: ExerciseCategory) => void;
 }
 
 export default function ActiveExerciseCard({
@@ -212,7 +214,9 @@ export default function ActiveExerciseCard({
               }
               onLog={() => {
                 logSet(exerciseIndex, set.id);
-                onLogSet(set.id);
+                // Pass the exercise category so the parent can start the rest
+                // timer with the duration the user configured for that category.
+                onLogSet(exercise.category);
               }}
               onUnlog={() => unlogSet(exerciseIndex, set.id)}
               onUpdate={(field, value) =>

@@ -8,7 +8,9 @@
  *
  * Backend field names:
  *   preferredUnits          → "KG" | "LBS"
- *   defaultRestSeconds      → { COMPOUND: 180, CARDIO: 60, ... }
+ *   defaultRestSeconds      → {
+ *     COMPOUND: 180, ISOLATION: 90, BODYWEIGHT: 60, CARDIO: 60, MOBILITY: 30
+ *   }
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -25,14 +27,17 @@ import { UpdatePreferencesPayload, UserPreferences } from "../types/profile";
 // };
 
 // ─── MOCK ─────────────────────────────────────────────────────────────────────
+// Keys match the 5 ExerciseCategory values: Compound, Isolation, Bodyweight,
+// Cardio, Mobility — stored as uppercase on the backend.
 let mockState: any = {
   preferredUnits: "KG",
   darkMode: true,
   defaultRestSeconds: {
     COMPOUND: 180,
+    ISOLATION: 90,
+    BODYWEIGHT: 60,
     CARDIO: 60,
-    FLEXIBILITY: 30,
-    HIIT: 45,
+    MOBILITY: 30,
   },
 };
 // ─────────────────────────────────────────────────────────────────────────────
@@ -86,15 +91,20 @@ const mapPreferencesResponse = (data: any): UserPreferences => ({
   weightUnit: data.preferredUnits === "LBS" ? "lbs" : "kg",
   themeMode: data.darkMode ? "dark" : "light",
   restTimes: {
-    compound:
+    Compound:
       data.defaultRestSeconds?.COMPOUND ??
-      DEFAULT_PREFERENCES.restTimes.compound,
-    cardio:
-      data.defaultRestSeconds?.CARDIO ?? DEFAULT_PREFERENCES.restTimes.cardio,
-    flexibility:
-      data.defaultRestSeconds?.FLEXIBILITY ??
-      DEFAULT_PREFERENCES.restTimes.flexibility,
-    hiit: data.defaultRestSeconds?.HIIT ?? DEFAULT_PREFERENCES.restTimes.hiit,
+      DEFAULT_PREFERENCES.restTimes.Compound,
+    Isolation:
+      data.defaultRestSeconds?.ISOLATION ??
+      DEFAULT_PREFERENCES.restTimes.Isolation,
+    Bodyweight:
+      data.defaultRestSeconds?.BODYWEIGHT ??
+      DEFAULT_PREFERENCES.restTimes.Bodyweight,
+    Cardio:
+      data.defaultRestSeconds?.CARDIO ?? DEFAULT_PREFERENCES.restTimes.Cardio,
+    Mobility:
+      data.defaultRestSeconds?.MOBILITY ??
+      DEFAULT_PREFERENCES.restTimes.Mobility,
   },
 });
 
@@ -108,17 +118,20 @@ const mapPreferencesPayload = (payload: UpdatePreferencesPayload) => ({
   }),
   ...(payload.restTimes && {
     defaultRestSeconds: {
-      ...(payload.restTimes.compound !== undefined && {
-        COMPOUND: payload.restTimes.compound,
+      ...(payload.restTimes.Compound !== undefined && {
+        COMPOUND: payload.restTimes.Compound,
       }),
-      ...(payload.restTimes.cardio !== undefined && {
-        CARDIO: payload.restTimes.cardio,
+      ...(payload.restTimes.Isolation !== undefined && {
+        ISOLATION: payload.restTimes.Isolation,
       }),
-      ...(payload.restTimes.flexibility !== undefined && {
-        FLEXIBILITY: payload.restTimes.flexibility,
+      ...(payload.restTimes.Bodyweight !== undefined && {
+        BODYWEIGHT: payload.restTimes.Bodyweight,
       }),
-      ...(payload.restTimes.hiit !== undefined && {
-        HIIT: payload.restTimes.hiit,
+      ...(payload.restTimes.Cardio !== undefined && {
+        CARDIO: payload.restTimes.Cardio,
+      }),
+      ...(payload.restTimes.Mobility !== undefined && {
+        MOBILITY: payload.restTimes.Mobility,
       }),
     },
   }),

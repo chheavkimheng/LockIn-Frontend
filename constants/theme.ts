@@ -85,14 +85,16 @@ export const WEIGHT_LIMITS = {
 export const VALID_IMAGE_TYPES = ["jpg", "jpeg", "png"];
 
 // ─── PREFERENCES ──────────────────────────────────────────────────────────────
+// restTimes keys match ExerciseCategory in types/workout.ts and types/profile.ts
 export const DEFAULT_PREFERENCES: UserPreferences = {
   weightUnit: "kg",
   themeMode: "dark",
   restTimes: {
-    compound: 180,
-    cardio: 60,
-    flexibility: 30,
-    hiit: 45,
+    Compound: 180, // 3 min — heavy multi-joint lifts
+    Isolation: 90, // 1.5 min — single-joint accessory work
+    Bodyweight: 60, // 1 min — push-ups, pull-ups, dips, etc.
+    Cardio: 60, // 1 min — between cardio intervals
+    Mobility: 30, // 30 s — stretching & flexibility
   },
 };
 

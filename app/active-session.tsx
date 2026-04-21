@@ -15,8 +15,11 @@ import ActiveExerciseCard from "../components/workout/ActiveExerciseCard";
 import ExercisePickerSheet from "../components/workout/ExercisePickerSheet";
 import RestTimerModal from "../components/workout/RestTimerModal";
 import { Colors } from "../constants/theme";
+import { DEFAULT_REST_SECONDS } from "../constants/workoutData";
 import { useAutoSave } from "../hooks/useAutoSave";
+import { usePreferencesStore } from "../store/preferencesStore";
 import { useWorkoutStore } from "../store/workoutStore";
+import { ExerciseCategory } from "../types/workout";
 
 // ─── Session Timer Hook ───────────────────────────────────────────────────────
 function useSessionTimer(startedAt: number) {
@@ -41,8 +44,14 @@ function useSessionTimer(startedAt: number) {
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function ActiveSessionScreen() {
   const { activeSession, discardSession, finishSession } = useWorkoutStore();
+  const { preferences } = usePreferencesStore();
+
   const [showPicker, setShowPicker] = useState(false);
   const [restTimerVisible, setRestTimerVisible] = useState(false);
+  // Holds the rest duration for the exercise category that was just logged.
+  // Falls back to DEFAULT_REST_SECONDS if the category somehow isn't found.
+  const [restTimerSeconds, setRestTimerSeconds] =
+    useState<number>(DEFAULT_REST_SECONDS);
 
   const sessionTime = useSessionTimer(activeSession?.startedAt ?? Date.now());
 
@@ -66,6 +75,17 @@ export default function ActiveSessionScreen() {
     (t, ex) => t + ex.sets.length,
     0,
   );
+
+  // ── Called by ActiveExerciseCard after a set is logged ────────────────────
+  // Looks up the rest duration the user configured for this exercise category
+  // in Preferences → Default Rest Times, then starts the rest timer.
+  const handleSetLogged = (category: ExerciseCategory) => {
+    const seconds =
+      preferences.restTimes[category as keyof typeof preferences.restTimes] ??
+      DEFAULT_REST_SECONDS;
+    setRestTimerSeconds(seconds);
+    setRestTimerVisible(true);
+  };
 
   const handleFinish = () => {
     Alert.alert(
@@ -200,7 +220,9 @@ export default function ActiveSessionScreen() {
               key={`${se.exerciseId}_${idx}`}
               sessionExercise={se}
               exerciseIndex={idx}
-              onLogSet={() => setRestTimerVisible(true)}
+              // Passes exercise.category up so we can start the rest timer
+              // with the duration configured in Preferences for that category.
+              onLogSet={handleSetLogged}
             />
           ))
         )}
@@ -235,8 +257,15 @@ export default function ActiveSessionScreen() {
       </View>
 
       {/* ── Rest Timer ── */}
+      {/*
+        defaultSeconds comes from preferences.restTimes[exercise.category].
+        The user sets these per-category in Profile → Preferences → Default Rest Times.
+        Changing a category's rest time in Preferences immediately takes effect
+        the next time a set in that category is logged.
+      */}
       <RestTimerModal
         visible={restTimerVisible}
+        defaultSeconds={restTimerSeconds}
         onDismiss={() => setRestTimerVisible(false)}
       />
 

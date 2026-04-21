@@ -1,6 +1,13 @@
-export type WeightUnit = 'kg' | 'lbs';
-export type ThemeMode = 'light' | 'dark';
-export type ExerciseCategory = 'compound' | 'cardio' | 'flexibility' | 'hiit';
+export type WeightUnit = "kg" | "lbs";
+export type ThemeMode = "light" | "dark";
+
+// Matches ExerciseCategory in types/workout.ts exactly — 5 real workout categories
+export type ExerciseCategory =
+  | "Compound"
+  | "Isolation"
+  | "Bodyweight"
+  | "Cardio"
+  | "Mobility";
 
 export interface UserProfile {
   id: string;

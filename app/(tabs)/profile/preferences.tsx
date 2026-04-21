@@ -2,14 +2,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { RestTimeRow } from "../../../components/preferences/RestTimeRow";
 import { SectionCard } from "../../../components/preferences/SectionCard";
@@ -18,20 +18,22 @@ import { UnitSelector } from "../../../components/preferences/UnitSelector";
 import { Colors } from "../../../constants/theme";
 import { usePreferencesStore } from "../../../store/preferencesStore";
 import {
-    ExerciseCategory,
-    UserPreferences,
-    WeightUnit,
+  ExerciseCategory,
+  UserPreferences,
+  WeightUnit,
 } from "../../../types/profile";
 
+// ─── Exercise categories — must match ExerciseCategory in types/workout.ts ────
 const EXERCISE_CATEGORIES: {
   key: ExerciseCategory;
   label: string;
   icon: string;
 }[] = [
-  { key: "compound", label: "Compound", icon: "barbell-outline" },
-  { key: "cardio", label: "Cardio", icon: "bicycle-outline" },
-  { key: "flexibility", label: "Flexibility", icon: "body-outline" },
-  { key: "hiit", label: "HIIT", icon: "flash-outline" },
+  { key: "Compound", label: "Compound", icon: "barbell-outline" },
+  { key: "Isolation", label: "Isolation", icon: "fitness-outline" },
+  { key: "Bodyweight", label: "Bodyweight", icon: "body-outline" },
+  { key: "Cardio", label: "Cardio", icon: "bicycle-outline" },
+  { key: "Mobility", label: "Mobility", icon: "accessibility-outline" },
 ];
 
 export default function PreferencesScreen() {
@@ -184,9 +186,16 @@ export default function PreferencesScreen() {
           />
         </SectionCard>
 
+        {/*
+          ── Default Rest Times ──────────────────────────────────────────────
+          Each key matches ExerciseCategory in types/workout.ts.
+          When the user logs a set during an active workout, the rest timer
+          reads preferences.restTimes[exercise.category] to get the correct
+          duration for that specific exercise type automatically.
+        */}
         <SectionCard
           title="Default Rest Times"
-          description="Applied automatically when starting a set"
+          description="Applied automatically when you log a set"
         >
           {EXERCISE_CATEGORIES.map((cat, idx) => (
             <RestTimeRow
@@ -266,7 +275,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 20,
     paddingTop: 24,
-    paddingBottom: 48,
+    paddingBottom: 90,
     gap: 24,
   },
   errorBanner: {
