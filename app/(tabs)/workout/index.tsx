@@ -13,6 +13,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import CreateExerciseSheet from "../../../components/workout/CreateExerciseSheet";
 import ExercisesTab from "../../../components/workout/ExercisesTab";
 import TemplatesTab from "../../../components/workout/TemplatesTab";
@@ -124,7 +125,7 @@ export default function WorkoutTab() {
   );
 
   return (
-    <View style={styles.root}>
+    <SafeAreaView style={styles.root} edges={["bottom"]}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
 
       <View
@@ -184,7 +185,7 @@ export default function WorkoutTab() {
       </ScrollView>
 
       <CreateExerciseSheet visible={showCreate} onClose={closeCreate} />
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors } from "../../constants/theme";
 import { useWorkoutStore } from "../../store/workoutStore";
 import { Exercise, WorkoutTemplate } from "../../types/workout";
@@ -206,7 +207,10 @@ function RecommendedRow({
 }
 
 // ─── Main tab ─────────────────────────────────────────────────────────────────
+const TAB_BAR_HEIGHT = 49; // standard bottom tab bar height
+
 const TemplatesTab = memo(function TemplatesTab() {
+  const insets = useSafeAreaInsets();
   const exercises = useWorkoutStore((s) => s.exercises);
   const templates = useWorkoutStore((s) => s.templates);
   const startTemplateSession = useWorkoutStore((s) => s.startTemplateSession);
@@ -289,7 +293,10 @@ const TemplatesTab = memo(function TemplatesTab() {
       <ScrollView
         style={styles.flex}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + TAB_BAR_HEIGHT + 16 },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {/* ── Create Template CTA ── */}
@@ -415,7 +422,7 @@ export default TemplatesTab;
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 120 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32 },
 
   // ── Create hero ──
   createHero: {

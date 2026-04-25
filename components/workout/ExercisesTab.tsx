@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors } from "../../constants/theme";
 import { MUSCLE_GROUPS } from "../../constants/workoutData";
 import { useWorkoutStore } from "../../store/workoutStore";
@@ -38,7 +39,10 @@ interface Props {
   onCreatePress?: () => void;
 }
 
+const TAB_BAR_HEIGHT = 49;
+
 export default function ExercisesTab({ onCreatePress }: Props) {
+  const insets = useSafeAreaInsets();
   const exercises = useWorkoutStore((s) => s.exercises ?? []);
   const [search, setSearch] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -206,7 +210,10 @@ export default function ExercisesTab({ onCreatePress }: Props) {
         <ScrollView
           style={styles.flex}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.searchContent}
+          contentContainerStyle={[
+            styles.searchContent,
+            { paddingBottom: insets.bottom + TAB_BAR_HEIGHT + 16 },
+          ]}
         >
           {filteredForSearch.length === 0 ? (
             <View style={styles.emptyState}>
@@ -308,7 +315,10 @@ export default function ExercisesTab({ onCreatePress }: Props) {
         <ScrollView
           style={styles.flex}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.categoryContent}
+          contentContainerStyle={[
+            styles.categoryContent,
+            { paddingBottom: insets.bottom + TAB_BAR_HEIGHT + 16 },
+          ]}
         >
           {/* Create custom exercise — pinned at top */}
           <Pressable style={styles.createTopBtn} onPress={onCreatePress}>
@@ -435,7 +445,7 @@ const styles = StyleSheet.create({
   },
 
   // ── Category view ──
-  categoryContent: { paddingHorizontal: 20, paddingBottom: 100 },
+  categoryContent: { paddingHorizontal: 20, paddingBottom: 32 },
   categoryHeading: {
     color: Colors.textTertiary,
     fontSize: 10,
@@ -474,7 +484,7 @@ const styles = StyleSheet.create({
   createTopSub: { color: Colors.textTertiary, fontSize: 12 },
 
   // ── Search results ──
-  searchContent: { paddingHorizontal: 20, paddingBottom: 100 },
+  searchContent: { paddingHorizontal: 20, paddingBottom: 32 },
   resultsLabel: {
     color: Colors.textTertiary,
     fontSize: 10,

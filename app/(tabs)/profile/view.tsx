@@ -2,14 +2,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect } from "react";
 import {
-    ActivityIndicator,
-    RefreshControl,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { ProfileAvatar } from "../../../components/profile/ProfileAvatar";
 import { Colors as COLORS } from "../../../constants/theme";
@@ -228,7 +228,7 @@ export default function ProfileScreen() {
                 color={COLORS.textSecondary}
               />
               <Text style={styles.prefsBadgeText}>
-                {formatRestTime(preferences.restTimes.compound)} compound rest
+                {formatRestTime(preferences.restTimes.Compound)} compound rest
               </Text>
             </View>
           </View>
