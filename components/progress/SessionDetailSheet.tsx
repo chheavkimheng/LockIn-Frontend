@@ -35,10 +35,19 @@ export default function SessionDetailSheet({ detail, onClose }: Props) {
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      {/* Backdrop — tap outside card to close */}
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        {/* Card — inner Pressable swallows taps so backdrop doesn't fire */}
-        <Pressable style={styles.card} onPress={() => {}}>
+      {/*
+        Layout strategy for scrollable modal:
+        - Outer View is the full-screen container (flex:1, centered)
+        - An absolutely-filled Pressable sits BEHIND the card as the backdrop tap target
+        - The card is a plain View sibling — no Pressable ancestor wraps the ScrollView,
+          so scroll gestures reach it unobstructed
+      */}
+      <View style={styles.backdrop}>
+        {/* Backdrop tap target — absolutely fills behind the card */}
+        <Pressable style={StyleSheet.absoluteFillObject} onPress={onClose} />
+
+        {/* Card — plain View, never wrapped in a Pressable */}
+        <View style={styles.card}>
           {/* ── Header (fixed, outside ScrollView) ── */}
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
@@ -120,13 +129,15 @@ export default function SessionDetailSheet({ detail, onClose }: Props) {
               ))
             )}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  // Full-screen container — plain View (not Pressable); the backdrop tap
+  // target is a separate absolutely-positioned Pressable inside it.
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.65)",

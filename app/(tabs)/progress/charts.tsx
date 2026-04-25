@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
+  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,7 +14,6 @@ import { Colors } from "../../../constants/theme";
 import {
   SAMPLE_EXERCISES,
   accentFor,
-  fmtShortDate,
   fmtVolume,
   getChartData,
   iconFor,
@@ -22,6 +22,17 @@ import { useWorkoutStore } from "../../../store/workoutStore";
 import type { ChartMetric, ExerciseOption } from "../../../types/progress";
 
 const PAGE_SIZE = 10;
+const BARS_PER_PAGE = 7;
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function fmtBarDate(iso: string): string {
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
 
@@ -45,51 +56,287 @@ function EmptyState({
   );
 }
 
-// ─── Bar chart ────────────────────────────────────────────────────────────────
+// ─── Interactive Bar Chart ────────────────────────────────────────────────────
 
-function BarChart({
+function InteractiveBarChart({
   data,
   color,
+  metric,
 }: {
   data: { date: string; value: number }[];
   color: string;
+  metric: ChartMetric;
 }) {
-  const vals = data.map((d) => d.value);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const range = max - min || 1;
+  const sessions = useMemo(
+    () => [...data].sort((a, b) => a.date.localeCompare(b.date)),
+    [data],
+  );
+
+  const pages = useMemo(() => {
+    const result: { date: string; value: number }[][] = [];
+    for (let i = 0; i < sessions.length; i += BARS_PER_PAGE) {
+      result.push(sessions.slice(i, i + BARS_PER_PAGE));
+    }
+    return result;
+  }, [sessions]);
+
+  const [pageIdx, setPageIdx] = useState(Math.max(0, pages.length - 1));
+  const [activeBar, setActiveBar] = useState<number | null>(null);
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const currentPage = pages[pageIdx] ?? [];
+  const slots: ({ date: string; value: number } | null)[] = [
+    ...Array(BARS_PER_PAGE - currentPage.length).fill(null),
+    ...currentPage,
+  ];
+
+  const allVals = sessions.map((s) => s.value);
+  const globalMax = Math.max(...allVals);
+  const globalMin = Math.min(...allVals);
+  const globalRange = globalMax - globalMin || 1;
+
+  const selectedSlot = activeBar !== null ? slots[activeBar] : null;
+
+  const overallDelta = (allVals[allVals.length - 1] ?? 0) - (allVals[0] ?? 0);
+  const deltaPositive = overallDelta >= 0;
+
+  function handleBarPress(i: number) {
+    if (slots[i] === null) return;
+    setActiveBar((prev) => (prev === i ? null : i));
+    Animated.sequence([
+      Animated.timing(scaleAnim, {
+        toValue: 1.05,
+        duration: 70,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        useNativeDriver: true,
+        friction: 5,
+      }),
+    ]).start();
+  }
+
+  const isFirstPage = pageIdx === 0;
+  const isLastPage = pageIdx === pages.length - 1;
+  const totalSessions = sessions.length;
+  const pageStart = pageIdx * BARS_PER_PAGE + 1;
+  const pageEnd = Math.min((pageIdx + 1) * BARS_PER_PAGE, totalSessions);
 
   return (
     <View>
-      <View
-        style={{
-          height: 130,
-          flexDirection: "row",
-          alignItems: "flex-end",
-          gap: 4,
-        }}
-      >
-        {data.map((d, i) => {
-          const pct = (d.value - min) / range;
-          const isLast = i === data.length - 1;
-          return (
-            <View
-              key={i}
-              style={{
-                flex: 1,
-                height: `${Math.max(pct * 100, 6)}%` as any,
-                backgroundColor: isLast ? color : color + "55",
-                borderRadius: 4,
-              }}
+      {/* ── Header ── */}
+      <View style={styles.chartHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.chartTitle}>
+            {metric === "ONE_RM" ? "Estimated 1RM" : "Session Volume"}
+          </Text>
+          {selectedSlot ? (
+            <Text style={styles.chartValue}>
+              {metric === "ONE_RM"
+                ? `${selectedSlot.value.toFixed(1)} kg`
+                : `${fmtVolume(selectedSlot.value)} kg`}
+            </Text>
+          ) : (
+            <Text
+              style={[
+                styles.chartValue,
+                {
+                  color: Colors.textTertiary,
+                  fontSize: 14,
+                  fontWeight: "500",
+                  marginTop: 2,
+                },
+              ]}
+            >
+              Tap a bar to see value
+            </Text>
+          )}
+        </View>
+        {selectedSlot && (
+          <View
+            style={[
+              styles.deltaBadge,
+              { backgroundColor: deltaPositive ? "#4DFFB420" : "#FF4D4D20" },
+            ]}
+          >
+            <Ionicons
+              name={deltaPositive ? "arrow-up" : "arrow-down"}
+              size={11}
+              color={deltaPositive ? "#4DFFB4" : "#FF4D4D"}
             />
+            <Text
+              style={[
+                styles.deltaText,
+                { color: deltaPositive ? "#4DFFB4" : "#FF4D4D" },
+              ]}
+            >
+              {metric === "ONE_RM"
+                ? `${Math.abs(overallDelta).toFixed(1)} kg`
+                : `${fmtVolume(Math.abs(overallDelta))} kg`}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {/* ── Info banner ── */}
+      <View style={chartSt.infoBanner}>
+        {selectedSlot ? (
+          <>
+            <View style={[chartSt.infoDot, { backgroundColor: color }]} />
+            <Text style={[chartSt.infoValue, { color }]}>
+              {metric === "ONE_RM"
+                ? `${selectedSlot.value.toFixed(1)} kg`
+                : `${fmtVolume(selectedSlot.value)} kg`}
+            </Text>
+            <Text style={chartSt.infoSep}>·</Text>
+            <Text style={chartSt.infoDate}>
+              {fmtBarDate(selectedSlot.date)}
+            </Text>
+          </>
+        ) : (
+          <Text style={chartSt.infoHint}>
+            Tap any bar to see the weight and date
+          </Text>
+        )}
+      </View>
+
+      {/* ── Bars ── */}
+      <View style={chartSt.barsRow}>
+        {slots.map((slot, i) => {
+          const hasData = slot !== null;
+          const pct = hasData ? (slot!.value - globalMin) / globalRange : 0;
+          const barH = hasData ? Math.max(pct * 100, 8) : 3;
+          const isActive = i === activeBar;
+
+          return (
+            <Pressable
+              key={i}
+              style={chartSt.barCol}
+              onPress={() => handleBarPress(i)}
+            >
+              {/* Tooltip: number on top, kg below */}
+              <View style={chartSt.barLabelSlot}>
+                {isActive && hasData && (
+                  <Animated.View
+                    style={[
+                      chartSt.barTooltip,
+                      {
+                        backgroundColor: color + "22",
+                        borderColor: color + "55",
+                      },
+                      { transform: [{ scale: scaleAnim }] },
+                    ]}
+                  >
+                    <Text style={[chartSt.barTooltipNumber, { color }]}>
+                      {metric === "ONE_RM"
+                        ? slot!.value.toFixed(1)
+                        : fmtVolume(slot!.value)}
+                    </Text>
+                    <Text
+                      style={[chartSt.barTooltipUnit, { color: color + "BB" }]}
+                    >
+                      kg
+                    </Text>
+                  </Animated.View>
+                )}
+              </View>
+
+              {/* Bar */}
+              <View style={chartSt.barTrack}>
+                <View
+                  style={[
+                    chartSt.bar,
+                    {
+                      height: `${barH}%` as any,
+                      backgroundColor: hasData
+                        ? isActive
+                          ? color
+                          : color + "50"
+                        : Colors.border + "40",
+                      borderTopLeftRadius: 7,
+                      borderTopRightRadius: 7,
+                      borderBottomLeftRadius: 4,
+                      borderBottomRightRadius: 4,
+                      shadowColor: isActive ? color : "transparent",
+                      shadowOpacity: 0.6,
+                      shadowRadius: 8,
+                      shadowOffset: { width: 0, height: -2 },
+                      elevation: isActive ? 6 : 0,
+                      transform: [{ scaleX: isActive ? 1.06 : 1 }],
+                    },
+                  ]}
+                />
+              </View>
+            </Pressable>
           );
         })}
       </View>
-      <View style={styles.xRow}>
-        <Text style={styles.xLabel}>{fmtShortDate(data[0].date)}</Text>
-        <Text style={styles.xLabel}>
-          {fmtShortDate(data[data.length - 1].date)}
-        </Text>
+
+      {/* ── Page navigation ── */}
+      <View style={chartSt.pageNav}>
+        <Pressable
+          onPress={() => {
+            setPageIdx((p) => Math.max(0, p - 1));
+            setActiveBar(null);
+          }}
+          disabled={isFirstPage}
+          style={[
+            chartSt.pageNavBtn,
+            isFirstPage && chartSt.pageNavBtnDisabled,
+          ]}
+          hitSlop={10}
+        >
+          <Ionicons
+            name="chevron-back"
+            size={15}
+            color={isFirstPage ? Colors.textTertiary : Colors.text}
+          />
+        </Pressable>
+
+        <View style={{ alignItems: "center", gap: 4 }}>
+          <Text style={chartSt.pageLabel}>
+            Sessions {pageStart}–{pageEnd} of {totalSessions}
+          </Text>
+          <View style={chartSt.dotRow}>
+            {pages.map((_, i) => (
+              <Pressable
+                key={i}
+                onPress={() => {
+                  setPageIdx(i);
+                  setActiveBar(null);
+                }}
+                hitSlop={6}
+              >
+                <View
+                  style={[
+                    chartSt.dot,
+                    i === pageIdx && [
+                      chartSt.dotActive,
+                      { backgroundColor: color },
+                    ],
+                  ]}
+                />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <Pressable
+          onPress={() => {
+            setPageIdx((p) => Math.min(pages.length - 1, p + 1));
+            setActiveBar(null);
+          }}
+          disabled={isLastPage}
+          style={[chartSt.pageNavBtn, isLastPage && chartSt.pageNavBtnDisabled]}
+          hitSlop={10}
+        >
+          <Ionicons
+            name="chevron-forward"
+            size={15}
+            color={isLastPage ? Colors.textTertiary : Colors.text}
+          />
+        </Pressable>
       </View>
     </View>
   );
@@ -129,7 +376,7 @@ function SearchBar({
   );
 }
 
-// ─── Pagination bar ───────────────────────────────────────────────────────────
+// ─── Pagination ───────────────────────────────────────────────────────────────
 
 function Pagination({
   page,
@@ -190,18 +437,13 @@ function Pagination({
 // ─── Charts screen ────────────────────────────────────────────────────────────
 
 export default function ChartsScreen() {
-  // Pull custom exercises from the workout store so newly created exercises
-  // appear in the picker and 1RM table immediately after creation.
   const storeExercises = useWorkoutStore((s) => s.exercises);
 
-  // Merge: default sample exercises + any custom exercises added by the user.
-  // Custom exercises have no historical data yet, so currentOneRepMax is null,
-  // which correctly shows the "No data" empty state when selected.
   const allExercises = useMemo<ExerciseOption[]>(() => {
     const customOptions: ExerciseOption[] = storeExercises
       .filter((e) => e.custom)
       .map((e, i) => ({
-        id: 10000 + i, // offset well above sample IDs to avoid collisions
+        id: 10000 + i,
         name: e.name,
         currentOneRepMax: null,
       }));
@@ -211,26 +453,18 @@ export default function ChartsScreen() {
   const [selectedEx, setSelectedEx] = useState<ExerciseOption>(allExercises[0]);
   const [metric, setMetric] = useState<ChartMetric>("ONE_RM");
   const [showPicker, setShowPicker] = useState(false);
-
-  // Search state (used both in picker dropdown and the 1RM table)
   const [pickerSearch, setPickerSearch] = useState("");
   const [tableSearch, setTableSearch] = useState("");
   const [tablePage, setTablePage] = useState(0);
 
-  // ── chart data for selected exercise ──
   const chartData = useMemo(
     () => getChartData(selectedEx.id, metric),
     [selectedEx.id, metric],
   );
 
   const hasData = chartData.length > 0;
-  const latest = chartData[chartData.length - 1]?.value ?? 0;
-  const first = chartData[0]?.value ?? 0;
-  const delta = latest - first;
-  const positive = delta >= 0;
   const chartColor = metric === "ONE_RM" ? Colors.primary : "#4D9FFF";
 
-  // ── picker dropdown filtered list ──
   const pickerFiltered = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
     return q
@@ -238,7 +472,6 @@ export default function ChartsScreen() {
       : allExercises;
   }, [pickerSearch, allExercises]);
 
-  // ── 1RM table filtered + paginated ──
   const tableExercises = useMemo(() => {
     const q = tableSearch.trim().toLowerCase();
     return q
@@ -266,7 +499,7 @@ export default function ChartsScreen() {
 
   const handleTableSearch = (text: string) => {
     setTableSearch(text);
-    setTablePage(0); // reset to first page on new search
+    setTablePage(0);
   };
 
   return (
@@ -314,10 +547,9 @@ export default function ChartsScreen() {
         />
       </Pressable>
 
-      {/* ── Dropdown with inline search ── */}
+      {/* ── Dropdown ── */}
       {showPicker && (
         <View style={styles.dropdown}>
-          {/* Sticky search inside dropdown */}
           <View style={styles.dropdownSearch}>
             <Ionicons
               name="search-outline"
@@ -378,9 +610,7 @@ export default function ChartsScreen() {
                     <Text
                       style={[
                         styles.dropdownText,
-                        selectedEx.id === ex.id && {
-                          color: Colors.primary,
-                        },
+                        selectedEx.id === ex.id && { color: Colors.primary },
                       ]}
                     >
                       {ex.name}
@@ -431,7 +661,7 @@ export default function ChartsScreen() {
         ))}
       </View>
 
-      {/* ── Chart ── */}
+      {/* ── Chart card ── */}
       {!hasData ? (
         <EmptyState
           icon="analytics-outline"
@@ -440,45 +670,11 @@ export default function ChartsScreen() {
         />
       ) : (
         <View style={styles.chartCard}>
-          <View style={styles.chartHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.chartTitle}>
-                {metric === "ONE_RM" ? "Estimated 1RM" : "Session Volume"}
-              </Text>
-              <Text style={styles.chartValue}>
-                {metric === "ONE_RM"
-                  ? `${latest.toFixed(1)} kg`
-                  : `${fmtVolume(latest)} kg`}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.deltaBadge,
-                { backgroundColor: positive ? "#4DFFB420" : "#FF4D4D20" },
-              ]}
-            >
-              <Ionicons
-                name={positive ? "arrow-up" : "arrow-down"}
-                size={11}
-                color={positive ? "#4DFFB4" : "#FF4D4D"}
-              />
-              <Text
-                style={[
-                  styles.deltaText,
-                  { color: positive ? "#4DFFB4" : "#FF4D4D" },
-                ]}
-              >
-                {metric === "ONE_RM"
-                  ? `${Math.abs(delta).toFixed(1)} kg`
-                  : `${fmtVolume(Math.abs(delta))} kg`}
-              </Text>
-            </View>
-          </View>
-          <BarChart data={chartData} color={chartColor} />
-          <Text style={styles.rangeText}>
-            {chartData.length} sessions · {fmtShortDate(chartData[0].date)} –{" "}
-            {fmtShortDate(chartData[chartData.length - 1].date)}
-          </Text>
+          <InteractiveBarChart
+            data={chartData}
+            color={chartColor}
+            metric={metric}
+          />
         </View>
       )}
 
@@ -488,7 +684,6 @@ export default function ChartsScreen() {
         <Text style={styles.tableCount}>{tableExercises.length} exercises</Text>
       </View>
 
-      {/* Search bar for table */}
       <SearchBar
         value={tableSearch}
         onChange={handleTableSearch}
@@ -544,7 +739,6 @@ export default function ChartsScreen() {
         </View>
       )}
 
-      {/* ── Pagination ── */}
       <Pagination
         page={tablePage}
         total={totalPages}
@@ -552,16 +746,120 @@ export default function ChartsScreen() {
         onNext={() => setTablePage((p) => Math.min(totalPages - 1, p + 1))}
       />
 
-      {/* Bottom spacer so last row isn't clipped */}
       <View style={{ height: 16 }} />
     </ScrollView>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+// ─── Interactive chart styles ─────────────────────────────────────────────────
+
+const chartSt = StyleSheet.create({
+  infoBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 26,
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  infoDot: { width: 8, height: 8, borderRadius: 4 },
+  infoValue: { fontSize: 15, fontWeight: "800" },
+  infoSep: { color: Colors.textTertiary, fontSize: 13 },
+  infoDate: { color: Colors.textSecondary, fontSize: 13, fontWeight: "600" },
+  infoHint: { color: Colors.textTertiary, fontSize: 12 },
+
+  barsRow: {
+    height: 230,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 6,
+    paddingHorizontal: 2,
+    marginBottom: 12,
+  },
+  barCol: {
+    flex: 1,
+    height: "100%",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+  },
+  barLabelSlot: {
+    height: 56,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingBottom: 4,
+  },
+  // Tooltip: column so number sits on top, "kg" sits below
+  barTooltip: {
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    minWidth: 62,
+  },
+  barTooltipNumber: {
+    fontSize: 13,
+    fontWeight: "900",
+    letterSpacing: -0.3,
+    textAlign: "center",
+    flexShrink: 0,
+  },
+  barTooltipUnit: {
+    fontSize: 9,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: 1,
+  },
+  barTrack: { flex: 1, justifyContent: "flex-end" },
+  bar: { width: "100%" },
+
+  pageNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  pageNavBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pageNavBtnDisabled: { opacity: 0.3 },
+  pageLabel: {
+    color: Colors.textTertiary,
+    fontSize: 11,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  dotRow: {
+    flexDirection: "row",
+    gap: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.border,
+  },
+  dotActive: {
+    width: 18,
+    borderRadius: 3,
+  },
+});
+
+// ─── All other styles ─────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  // ── Picker ──
   picker: {
     flexDirection: "row",
     alignItems: "center",
@@ -594,7 +892,6 @@ const styles = StyleSheet.create({
   },
   ormPillText: { color: Colors.primary, fontSize: 11, fontWeight: "700" },
 
-  // ── Dropdown ──
   dropdown: {
     backgroundColor: Colors.surface,
     borderRadius: 14,
@@ -635,11 +932,7 @@ const styles = StyleSheet.create({
     gap: 10,
     flex: 1,
   },
-  dropdownDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
+  dropdownDot: { width: 7, height: 7, borderRadius: 4 },
   dropdownText: { color: Colors.text, fontSize: 14, fontWeight: "600" },
   dropdownSub: { color: Colors.textTertiary, fontSize: 12, marginLeft: 8 },
   dropdownNoData: {
@@ -648,10 +941,7 @@ const styles = StyleSheet.create({
     fontStyle: "italic",
     marginLeft: 8,
   },
-  dropdownEmpty: {
-    paddingVertical: 20,
-    alignItems: "center",
-  },
+  dropdownEmpty: { paddingVertical: 20, alignItems: "center" },
   dropdownEmptyText: { color: Colors.textTertiary, fontSize: 13 },
   dropdownFooter: {
     paddingHorizontal: 14,
@@ -666,7 +956,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
-  // ── Metric toggle ──
   toggle: { flexDirection: "row", gap: 8, marginBottom: 14 },
   toggleBtn: {
     flex: 1,
@@ -687,7 +976,6 @@ const styles = StyleSheet.create({
   toggleText: { color: Colors.textTertiary, fontSize: 13, fontWeight: "600" },
   toggleTextActive: { color: Colors.primary, fontWeight: "700" },
 
-  // ── Chart card ──
   chartCard: {
     backgroundColor: Colors.surface,
     borderRadius: 16,
@@ -700,7 +988,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 16,
+    marginBottom: 18,
   },
   chartTitle: {
     color: Colors.textTertiary,
@@ -723,20 +1011,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   deltaText: { fontSize: 12, fontWeight: "700" },
-  xRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 8,
-  },
-  xLabel: { color: Colors.textTertiary, fontSize: 10, fontWeight: "600" },
-  rangeText: {
-    color: Colors.textTertiary,
-    fontSize: 11,
-    marginTop: 6,
-    textAlign: "center",
-  },
 
-  // ── Search bar ──
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -756,20 +1031,14 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
 
-  // ── Table section header ──
   tableSectionRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 10,
   },
-  tableCount: {
-    color: Colors.textTertiary,
-    fontSize: 11,
-    fontWeight: "600",
-  },
+  tableCount: { color: Colors.textTertiary, fontSize: 11, fontWeight: "600" },
 
-  // ── 1RM list ──
   ormList: {
     backgroundColor: Colors.surface,
     borderRadius: 16,
@@ -790,17 +1059,8 @@ const styles = StyleSheet.create({
     gap: 8,
     flex: 1,
   },
-  ormDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  ormLabel: {
-    color: Colors.text,
-    fontSize: 13,
-    fontWeight: "600",
-    flex: 1,
-  },
+  ormDot: { width: 8, height: 8, borderRadius: 4 },
+  ormLabel: { color: Colors.text, fontSize: 13, fontWeight: "600", flex: 1 },
   ormTrack: {
     height: 5,
     backgroundColor: Colors.border,
@@ -810,7 +1070,6 @@ const styles = StyleSheet.create({
   ormBar: { height: "100%", borderRadius: 3 },
   ormValue: { fontSize: 12, fontWeight: "800" },
 
-  // ── Pagination ──
   paginationWrapper: {
     alignItems: "center",
     marginTop: 14,
