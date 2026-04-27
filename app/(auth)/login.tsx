@@ -1,9 +1,9 @@
-// LoginScreen.tsx
+// app/(auth)/login.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import React, { useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   KeyboardAvoidingView,
@@ -17,28 +17,6 @@ import {
 } from "react-native";
 import { Colors } from "../../constants/theme";
 import { login } from "../../services/auth";
-
-WebBrowser.maybeCompleteAuthSession();
-
-// ─── OAuth config ─────────────────────────────────────────────────────────────
-// Replace these with your actual client IDs / redirect URIs
-const GOOGLE_AUTH_URL =
-  "https://accounts.google.com/o/oauth2/v2/auth?" +
-  new URLSearchParams({
-    client_id: "YOUR_GOOGLE_CLIENT_ID",
-    redirect_uri: "YOUR_REDIRECT_URI",
-    response_type: "token",
-    scope: "openid email profile",
-  }).toString();
-
-const FACEBOOK_AUTH_URL =
-  "https://www.facebook.com/dialog/oauth?" +
-  new URLSearchParams({
-    client_id: "YOUR_FACEBOOK_APP_ID",
-    redirect_uri: "YOUR_REDIRECT_URI",
-    response_type: "token",
-    scope: "email,public_profile",
-  }).toString();
 
 // ─── Validation helpers ───────────────────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -75,6 +53,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const [errors, setErrors] = useState<FormErrors>({
     email: null,
@@ -130,50 +109,15 @@ export default function LoginScreen() {
 
     if (emailErr || passwordErr) return;
 
+    setIsLoading(true);
     try {
       await login(email, password);
       router.replace("/onboarding/welcome");
     } catch (error: any) {
       console.error(error);
       Alert.alert("Login Failed", error.message || "Something went wrong.");
-    }
-  };
-
-  const handleGoogleLogin = async (): Promise<void> => {
-    try {
-      const result = await WebBrowser.openAuthSessionAsync(
-        GOOGLE_AUTH_URL,
-        "YOUR_REDIRECT_URI",
-      );
-      if (result.type === "success") {
-        // TODO: Exchange token with your backend
-        console.log("Google auth result:", result.url);
-        router.replace("/onboarding/welcome");
-      }
-    } catch (error: any) {
-      Alert.alert(
-        "Google Login Failed",
-        error.message || "Something went wrong.",
-      );
-    }
-  };
-
-  const handleFacebookLogin = async (): Promise<void> => {
-    try {
-      const result = await WebBrowser.openAuthSessionAsync(
-        FACEBOOK_AUTH_URL,
-        "YOUR_REDIRECT_URI",
-      );
-      if (result.type === "success") {
-        // TODO: Exchange token with your backend
-        console.log("Facebook auth result:", result.url);
-        router.replace("/onboarding/welcome");
-      }
-    } catch (error: any) {
-      Alert.alert(
-        "Facebook Login Failed",
-        error.message || "Something went wrong.",
-      );
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -262,6 +206,7 @@ export default function LoginScreen() {
                 onFocus={() => setFocusedField("email")}
                 onBlur={() => handleBlur("email", email)}
                 selectionColor={Colors.primary}
+                editable={!isLoading}
               />
             </View>
             {showEmailError && (
@@ -306,6 +251,7 @@ export default function LoginScreen() {
                 onFocus={() => setFocusedField("password")}
                 onBlur={() => handleBlur("password", password)}
                 selectionColor={Colors.primary}
+                editable={!isLoading}
               />
               <Pressable onPress={() => setShowPassword(!showPassword)}>
                 <Ionicons
@@ -334,7 +280,7 @@ export default function LoginScreen() {
           {/* Login button */}
           <Animated.View style={{ transform: [{ scale: btnScale }] }}>
             <Pressable
-              style={styles.loginBtn}
+              style={[styles.loginBtn, isLoading && styles.loginBtnDisabled]}
               onPressIn={() =>
                 Animated.spring(btnScale, {
                   toValue: 0.96,
@@ -349,27 +295,15 @@ export default function LoginScreen() {
                 }).start()
               }
               onPress={handleLogin}
+              disabled={isLoading}
             >
-              <Text style={styles.loginBtnText}>LOG IN</Text>
+              {isLoading ? (
+                <ActivityIndicator color={Colors.text} size="small" />
+              ) : (
+                <Text style={styles.loginBtnText}>LOG IN</Text>
+              )}
             </Pressable>
           </Animated.View>
-
-          <View style={styles.orRow}>
-            <View style={styles.divider} />
-            <Text style={styles.orText}>or continue with</Text>
-            <View style={styles.divider} />
-          </View>
-
-          <View style={styles.socialRow}>
-            <Pressable style={styles.socialBtn} onPress={handleGoogleLogin}>
-              <Ionicons name="logo-google" size={18} color={Colors.text} />
-              <Text style={styles.socialLabel}>Google</Text>
-            </Pressable>
-            <Pressable style={styles.socialBtn} onPress={handleFacebookLogin}>
-              <Ionicons name="logo-facebook" size={18} color={Colors.text} />
-              <Text style={styles.socialLabel}>Facebook</Text>
-            </Pressable>
-          </View>
 
           <View style={styles.signupRow}>
             <Text style={styles.signupHint}>Don&apos;t have an account? </Text>
@@ -486,35 +420,15 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
+    marginBottom: 32,
   },
+  loginBtnDisabled: { opacity: 0.7, shadowOpacity: 0, elevation: 0 },
   loginBtnText: {
     color: Colors.text,
     fontSize: 16,
     fontWeight: "800",
     letterSpacing: 4,
   },
-  orRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 24,
-    gap: 12,
-  },
-  divider: { flex: 1, height: 1, backgroundColor: Colors.border },
-  orText: { color: Colors.textSecondary, fontSize: 13 },
-  socialRow: { flexDirection: "row", gap: 14, marginBottom: 32 },
-  socialBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    paddingVertical: 14,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  socialLabel: { color: Colors.text, fontSize: 14, fontWeight: "600" },
   signupRow: { flexDirection: "row", justifyContent: "center" },
   signupHint: { color: Colors.textSecondary, fontSize: 14 },
   signupLink: {
