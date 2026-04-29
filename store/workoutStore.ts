@@ -1,11 +1,17 @@
 /**
- * workoutStore.ts — updated to inject progressive overload data
+ * workoutStore.ts
  *
- * Changes from original:
- *  - makeSessionExercise now accepts optional lastPerformance + suggestion
- *  - startTemplateSession and startRepeatSession look up SAMPLE data
- *    (replace with API data from WorkoutExerciseResponse when backend is ready)
- *  - SetRow now accepts defaultWeight/defaultReps props (pre-fill from suggestion)
+ * Phase 3 change: exercises are now loaded from GET /exercises/user and merged
+ * with the static EXERCISE_INSTRUCTIONS from workoutData.ts.
+ *
+ * Key design decisions:
+ *  - DEFAULT_EXERCISES stays as an offline/first-load fallback.
+ *  - loadExercises() fetches from the API, transforms, and replaces the
+ *    exercises slice atomically. Call it on app boot and after any mutation.
+ *  - System exercise frontend IDs remain ch1–fb10 so EXERCISE_INSTRUCTIONS
+ *    lookups in exercise-detail.tsx continue to work unchanged.
+ *  - Custom exercises created locally (addCustomExercise) now also POST to the
+ *    API so they get a real DB ID, then a loadExercises() refresh syncs state.
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -16,6 +22,8 @@ import {
   DEFAULT_TEMPLATES,
   MUSCLE_COLORS,
 } from "../constants/workoutData";
+import { api } from "../services/api";
+import { mergeExercisesWithInstructions } from "../services/exerciseService";
 import { getLastPerformance, getSuggestion } from "../services/sampleData";
 import {
   ActiveSession,
@@ -69,7 +77,7 @@ const calcVolume = (exercises: SessionExercise[]) =>
 const calcTotalSets = (exercises: SessionExercise[]) =>
   exercises.reduce((t, ex) => t + ex.sets.filter((s) => s.logged).length, 0);
 
-// ─── Merge helpers ────────────────────────────────────────────────────────────
+// ─── Merge helpers (for zustand persist rehydration) ──────────────────────────
 const mergeExercises = (persisted: Exercise[]): Exercise[] => {
   const customExercises = persisted.filter((e) => e.custom === true);
   const defaultIds = new Set(DEFAULT_EXERCISES.map((e) => e.id));
@@ -87,12 +95,28 @@ const mergeTemplates = (persisted: WorkoutTemplate[]): WorkoutTemplate[] => {
   return [...mergedDefaults, ...customTemplates];
 };
 
+// ─── Uppercase enum → API payload helpers ────────────────────────────────────
+const toApiMuscle = (muscle: MuscleGroup): string =>
+  muscle.toUpperCase().replace(" ", "_");
+
+const toApiCategory = (
+  category: "Compound" | "Isolation" | "Bodyweight" | "Cardio" | "Mobility",
+): string => category.toUpperCase();
+
+const toApiEquipment = (equipment: Equipment): string =>
+  equipment.toUpperCase();
+
 // ─── Store interface ──────────────────────────────────────────────────────────
 interface WorkoutStore {
   exercises: Exercise[];
   templates: WorkoutTemplate[];
   activeSession: ActiveSession | null;
   completedWorkouts: CompletedWorkout[];
+
+  // ── Phase 3: load exercises from API ──────────────────────────────────────
+  // Fetches GET /exercises/user and merges backend data with static
+  // EXERCISE_INSTRUCTIONS. Falls back silently to DEFAULT_EXERCISES on error.
+  loadExercises: () => Promise<void>;
 
   addCustomExercise: (data: {
     name: string;
@@ -101,8 +125,10 @@ interface WorkoutStore {
     equipment: Equipment;
     notes?: string;
     imageUri?: string;
-  }) => Exercise;
-  deleteCustomExercise: (id: string) => void;
+  }) => Promise<Exercise>;
+
+  deleteCustomExercise: (id: string) => Promise<void>;
+
   addTemplate: (
     name: string,
     exerciseIds: string[],
@@ -150,9 +176,33 @@ export const useWorkoutStore = create<WorkoutStore>()(
       activeSession: null,
       completedWorkouts: [],
 
-      addCustomExercise: (data) => {
-        const newEx: Exercise = {
-          id: `custom_${makeId()}`,
+      // ── Phase 3: loadExercises ──────────────────────────────────────────────
+      loadExercises: async () => {
+        try {
+          const raw = await api.getUserExercises();
+          const merged = mergeExercisesWithInstructions(raw);
+
+          // Preserve locally-created custom exercises that haven't synced yet
+          // (ids starting with "custom_" and not present in the API response).
+          const apiIds = new Set(merged.map((e) => e.id));
+          const { exercises: current } = get();
+          const localOnly = current.filter(
+            (e) => e.custom && !apiIds.has(e.id),
+          );
+
+          set({ exercises: [...localOnly, ...merged] });
+        } catch (err) {
+          // Network unavailable or auth expired — keep whatever is in store.
+          console.warn("[workoutStore] loadExercises failed:", err);
+        }
+      },
+
+      // ── addCustomExercise: POST to API then refresh ──────────────────────────
+      addCustomExercise: async (data) => {
+        // Optimistic local entry while the API request is in-flight
+        const tempId = `custom_${makeId()}`;
+        const optimistic: Exercise = {
+          id: tempId,
           name: data.name,
           muscle: data.muscle,
           category: data.category,
@@ -162,12 +212,54 @@ export const useWorkoutStore = create<WorkoutStore>()(
           notes: data.notes,
           imageUri: data.imageUri,
         };
-        set((s) => ({ exercises: [newEx, ...s.exercises] }));
-        return newEx;
+        set((s) => ({ exercises: [optimistic, ...s.exercises] }));
+
+        try {
+          await api.createCustomExercise({
+            name: data.name,
+            muscleGroup: toApiMuscle(data.muscle),
+            category: toApiCategory(data.category),
+            equipment: toApiEquipment(data.equipment),
+            imageUri: data.imageUri,
+          });
+          // Remove the optimistic entry before reloading so it doesn't appear twice
+          set((s) => ({
+            exercises: s.exercises.filter((e) => e.id !== tempId),
+          }));
+          // Refresh to get the real DB-backed entry
+          await get().loadExercises();
+          // Return the real exercise (now in store with stable id)
+          const updated = get().exercises.find(
+            (e) => e.custom && e.name === data.name,
+          );
+          return updated ?? optimistic;
+        } catch (err) {
+          // API failed — keep the optimistic entry so the user isn't blocked
+          console.warn("[workoutStore] createCustomExercise failed:", err);
+          return optimistic;
+        }
       },
 
-      deleteCustomExercise: (id) =>
-        set((s) => ({ exercises: s.exercises.filter((e) => e.id !== id) })),
+      // ── deleteCustomExercise: DELETE from API then refresh ───────────────────
+      deleteCustomExercise: async (id) => {
+        // Optimistic removal
+        set((s) => ({ exercises: s.exercises.filter((e) => e.id !== id) }));
+
+        // Only hit the API if this is a synced exercise (has a numeric DB id)
+        const numericId = id.startsWith("custom_")
+          ? parseInt(id.replace("custom_", ""), 10)
+          : NaN;
+
+        if (!isNaN(numericId)) {
+          try {
+            await api.deleteCustomExercise(numericId);
+          } catch (err) {
+            console.warn("[workoutStore] deleteCustomExercise failed:", err);
+            // Re-sync to restore the exercise if the delete failed
+            await get().loadExercises();
+          }
+        }
+      },
 
       addTemplate: (name, exerciseIds, color, estimatedDuration) => {
         const t: WorkoutTemplate = {
@@ -220,9 +312,6 @@ export const useWorkoutStore = create<WorkoutStore>()(
           },
         }),
 
-      // ── startTemplateSession: injects lastPerformance + suggestion ──────────
-      // When backend is ready, replace getSuggestion/getLastPerformance calls
-      // with data from POST /api/workouts/from-template/{id} response.
       startTemplateSession: (templateId) => {
         const { templates, exercises } = get();
         const template = templates.find((t) => t.id === templateId);
@@ -249,7 +338,6 @@ export const useWorkoutStore = create<WorkoutStore>()(
         get().updateTemplateLastUsed(templateId);
       },
 
-      // ── startRepeatSession: also injects overload data ────────────────────
       startRepeatSession: () => {
         const { completedWorkouts, exercises } = get();
         if (!completedWorkouts.length) return;

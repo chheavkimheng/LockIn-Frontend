@@ -2,16 +2,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { ProfileAvatar } from "../../../components/profile/ProfileAvatar";
 import { WeightInput } from "../../../components/profile/WeightInput";
@@ -22,7 +22,8 @@ import { WeightUnit } from "../../../types/profile";
 
 export default function EditProfileScreen() {
   const router = useRouter();
-  const { profile, isSaving, updateProfile, clearError } = useProfileStore();
+  const { profile, isSaving, updateProfile, uploadProfilePicture, clearError } =
+    useProfileStore();
   const { pickImage, isPickerLoading } = useImagePicker();
 
   const [draftImage, setDraftImage] = useState<string | null | undefined>(
@@ -37,7 +38,7 @@ export default function EditProfileScreen() {
   const [weightError, setWeightError] = useState<string | null>(null);
 
   const currentImage =
-    draftImage !== undefined ? draftImage : (profile?.profilePicture ?? null);
+    draftImage !== undefined ? draftImage : (profile?.imageUrl ?? null);
   const imageChanged = draftImage !== undefined;
   const weightChanged =
     draftWeight !== profile?.bodyweight || draftUnit !== profile?.weightUnit;
@@ -65,20 +66,21 @@ export default function EditProfileScreen() {
   const handleSave = async () => {
     if (weightError) return;
     try {
-      await updateProfile({
-        // TODO: replace 'usr_001' with real userId once auth is ready
-        ...(imageChanged && { profilePicture: draftImage }),
-        ...(weightChanged && {
+      // Image upload uses multipart/form-data — call separately from the JSON update.
+      // Only upload if the user picked a new image (draftImage is a local URI string).
+      if (imageChanged && draftImage) {
+        await uploadProfilePicture(draftImage);
+      }
+      // Update name/bodyweight/unit via JSON if anything changed there.
+      if (weightChanged) {
+        await updateProfile({
           bodyweight: draftWeight,
           weightUnit: draftUnit,
-        }),
-      });
+        });
+      }
       router.back();
-    } catch {
-      Alert.alert(
-        "Save Failed",
-        "Could not save your changes. Please try again.",
-      );
+    } catch (err: any) {
+      Alert.alert("Save Failed", err?.message ?? "Unknown error");
     }
   };
 

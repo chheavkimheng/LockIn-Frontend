@@ -28,6 +28,11 @@ const CAT_COLORS: Record<ExerciseCategory, { bg: string; text: string }> = {
   Mobility: { bg: "#00BCD418", text: "#00BCD4" },
 };
 
+// ─── Default image for custom exercises with no uploaded photo ───────────────
+// Shown in CustomExerciseDetail when exercise.imageUri is null/undefined.
+// Drop any image you like at this path — e.g. a generic dumbbell illustration.
+const DEFAULT_EXERCISE_IMAGE = require("../../../assets/images/workout/exercises/default-exercise.png");
+
 // ─── Exercise image map ───────────────────────────────────────────────────────
 // Uncomment lines as you add image files to assets/images/workout/exercises/
 const EXERCISE_IMAGES: Record<string, any> = {
@@ -277,7 +282,11 @@ function CustomExerciseDetail({
   exercise: ReturnType<typeof useWorkoutStore.getState>["exercises"][0];
   displayColor: string;
 }) {
-  const heroImage = exercise.imageUri ? { uri: exercise.imageUri } : null;
+  // Use the S3 URL when available; fall back to the bundled default image so
+  // custom exercises never show an empty "No image yet" placeholder.
+  const heroImage = exercise.imageUri
+    ? { uri: exercise.imageUri }
+    : DEFAULT_EXERCISE_IMAGE;
   const catStyle = CAT_COLORS[exercise.category] ?? {
     bg: Colors.surface,
     text: Colors.textSecondary,
@@ -324,22 +333,7 @@ function CustomExerciseDetail({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {heroImage ? (
-          <Image
-            source={heroImage}
-            style={styles.heroImage}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={styles.imagePlaceholder}>
-            <Ionicons
-              name="image-outline"
-              size={36}
-              color={Colors.textTertiary}
-            />
-            <Text style={styles.placeholderText}>No image yet</Text>
-          </View>
-        )}
+        <Image source={heroImage} style={styles.heroImage} resizeMode="cover" />
 
         <View
           style={[styles.customInfoCard, { borderColor: displayColor + "40" }]}

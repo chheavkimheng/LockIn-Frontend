@@ -83,7 +83,6 @@ const openLibrary = async (): Promise<string | null> => {
   return result.assets[0].uri;
 };
 
-// Uses ActionSheetIOS on iOS, Alert on Android — same pattern as useImagePicker.ts
 const pickExerciseImage = (
   onPicked: (uri: string) => void,
   setLoading: (v: boolean) => void,
@@ -157,6 +156,8 @@ export default function CreateExerciseSheet({
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [imageLoading, setImageLoading] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
+  // ── NEW: tracks API call in-flight so the button shows a spinner ────────────
+  const [isSaving, setIsSaving] = useState(false);
 
   // ── Animation ───────────────────────────────────────────────────────────────
   const show = () => {
@@ -208,6 +209,7 @@ export default function CreateExerciseSheet({
     setEquipment("Barbell");
     setImageUri(null);
     setImageLoading(false);
+    setIsSaving(false);
   };
 
   useEffect(() => {
@@ -232,8 +234,8 @@ export default function CreateExerciseSheet({
     ]);
   };
 
-  // ── Save ────────────────────────────────────────────────────────────────────
-  const handleSave = () => {
+  // ── Save — now async to properly await the API call ─────────────────────────
+  const handleSave = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
       setNameError("Exercise name is required.");
@@ -247,16 +249,24 @@ export default function CreateExerciseSheet({
       setNameError("An exercise with this name already exists.");
       return;
     }
-    addCustomExercise({
-      name: trimmed,
-      muscle,
-      category,
-      equipment,
-      notes: notes.trim() || undefined,
-      imageUri: imageUri ?? undefined,
-    });
-    onCreated?.();
-    hide();
+
+    setIsSaving(true);
+    try {
+      await addCustomExercise({
+        name: trimmed,
+        muscle,
+        category,
+        equipment,
+        notes: notes.trim() || undefined,
+        imageUri: imageUri ?? undefined,
+      });
+      onCreated?.();
+      hide();
+    } catch {
+      // addCustomExercise already handles errors gracefully (optimistic update
+      // stays in the store), so we just re-enable the button here.
+      setIsSaving(false);
+    }
   };
 
   if (!mounted && !visible) return null;
@@ -477,12 +487,26 @@ export default function CreateExerciseSheet({
 
             {/* Buttons */}
             <View style={styles.btnRow}>
-              <Pressable style={styles.cancelBtn} onPress={() => hide()}>
+              <Pressable
+                style={styles.cancelBtn}
+                onPress={() => hide()}
+                disabled={isSaving}
+              >
                 <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>
-              <Pressable style={styles.saveBtn} onPress={handleSave}>
-                <Ionicons name="checkmark" size={16} color={Colors.text} />
-                <Text style={styles.saveText}>SAVE EXERCISE</Text>
+              <Pressable
+                style={[styles.saveBtn, isSaving && styles.saveBtnLoading]}
+                onPress={handleSave}
+                disabled={isSaving}
+              >
+                <Ionicons
+                  name={isSaving ? "hourglass-outline" : "checkmark"}
+                  size={16}
+                  color={Colors.text}
+                />
+                <Text style={styles.saveText}>
+                  {isSaving ? "SAVING…" : "SAVE EXERCISE"}
+                </Text>
               </Pressable>
             </View>
           </ScrollView>
@@ -658,6 +682,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
+  saveBtnLoading: { opacity: 0.7 },
   saveText: {
     color: Colors.text,
     fontSize: 14,

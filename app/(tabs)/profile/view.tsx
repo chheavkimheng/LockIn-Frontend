@@ -127,7 +127,7 @@ export default function ProfileScreen() {
         <View style={styles.heroCard}>
           <ProfileAvatar
             name={profile?.name ?? ""}
-            imageUri={profile?.profilePicture ?? null}
+            imageUri={profile?.imageUrl ?? null}
             size={88}
           />
           <View style={styles.heroText}>
@@ -158,22 +158,17 @@ export default function ProfileScreen() {
             }
             accent
           />
-          <InfoRow
-            icon="calendar-outline"
-            label="Member Since"
-            value={profile ? formatDate(profile.createdAt) : "—"}
-          />
           <View style={[row.container, { borderBottomWidth: 0 }]}>
             <View style={row.left}>
               <Ionicons
-                name="time-outline"
+                name="calendar-outline"
                 size={16}
                 color={COLORS.textSecondary}
               />
-              <Text style={row.label}>Last Updated</Text>
+              <Text style={row.label}>Member Since</Text>
             </View>
             <Text style={row.value}>
-              {profile ? formatDate(profile.updatedAt) : "—"}
+              {profile ? formatDate(profile.createdAt) : "—"}
             </Text>
           </View>
         </View>

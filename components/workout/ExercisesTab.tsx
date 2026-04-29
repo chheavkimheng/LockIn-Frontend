@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -44,6 +44,7 @@ const TAB_BAR_HEIGHT = 49;
 export default function ExercisesTab({ onCreatePress }: Props) {
   const insets = useSafeAreaInsets();
   const exercises = useWorkoutStore((s) => s.exercises ?? []);
+  const loadExercises = useWorkoutStore((s) => s.loadExercises);
   const [search, setSearch] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<
@@ -52,6 +53,11 @@ export default function ExercisesTab({ onCreatePress }: Props) {
   const [equipmentFilter, setEquipmentFilter] = useState<Equipment | "All">(
     "All",
   );
+
+  // ── Fetch exercises from API on mount ────────────────────────────────────────
+  useEffect(() => {
+    loadExercises();
+  }, [loadExercises]);
 
   const isSearching =
     search.length > 0 || categoryFilter !== "All" || equipmentFilter !== "All";

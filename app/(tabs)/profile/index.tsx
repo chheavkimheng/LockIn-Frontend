@@ -146,7 +146,7 @@ export default function ProfileTabScreen() {
           <View style={styles.heroAvatarWrap}>
             <ProfileAvatar
               name={profile?.name ?? "User"}
-              imageUri={profile?.profilePicture ?? null}
+              imageUri={profile?.imageUrl ?? null}
               size={60}
             />
           </View>

@@ -13,7 +13,10 @@ export interface UserProfile {
   id: string;
   name: string;
   email: string;
-  profilePicture: string | null;
+  // Full S3 URL returned by both GET and PUT /users/me.
+  // Always present — backend serves a default avatar even before the user
+  // uploads a photo.
+  imageUrl: string | null;
   bodyweight: number | null;
   weightUnit: WeightUnit;
   createdAt: string;
@@ -21,19 +24,21 @@ export interface UserProfile {
 }
 
 export interface UpdateProfilePayload {
+  name?: string;
   bodyweight?: number | null;
   weightUnit?: WeightUnit;
-  profilePicture?: string | null;
+  // Profile image is uploaded separately via uploadProfileImage() —
+  // it uses multipart/form-data and is NOT part of this JSON payload.
 }
 
 export interface UserPreferences {
   weightUnit: WeightUnit;
-  themeMode: ThemeMode;
+  themeMode: ThemeMode; // local-only — never sent to / received from backend
   restTimes: Record<ExerciseCategory, number>;
 }
 
 export interface UpdatePreferencesPayload {
   weightUnit?: WeightUnit;
-  themeMode?: ThemeMode;
+  themeMode?: ThemeMode; // local-only, preserved in store, not forwarded to API
   restTimes?: Partial<Record<ExerciseCategory, number>>;
 }

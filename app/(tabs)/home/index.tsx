@@ -250,7 +250,7 @@ export default function HomeScreen() {
     },
   ];
 
-  const firstName = profile?.name?.split(" ")[0] ?? "Athlete";
+  const firstName = profile?.name ?? "";
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -276,7 +276,7 @@ export default function HomeScreen() {
           >
             <ProfileAvatar
               name={profile?.name ?? "A"}
-              imageUri={profile?.profilePicture ?? null}
+              imageUri={profile?.imageUrl ?? null}
               size={48}
             />
           </Pressable>
